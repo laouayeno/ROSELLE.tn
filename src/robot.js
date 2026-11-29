@@ -156,6 +156,11 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
     // (qui réécrit la conversation) ne peut pas l'effacer par erreur.
     await env.CHATBOT_ETAT.put(clePause(canal, idCliente), '1', { expirationTtl: PAUSE_HUMAIN_MS / 1000 });
     console.log('Robot : l\'équipe a répondu, robot en pause 12 h', canal, idCliente, 'app', String(message.app_id || '-'));
+    // V14.9 : réponse écrite dans la boîte Meta → aussi visible dans le Stock
+    // (celles envoyées DEPUIS le Stock y sont déjà : marquées « equipe-roselle »).
+    if (message.metadata !== 'equipe-roselle') {
+      ctx.waitUntil(transmettreMessageAuStock(env, canal, idCliente, 'e', message, null).catch(() => {}));
+    }
     return;
   }
 
@@ -184,9 +189,6 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
     return;
   }
 
-  // Équipe en train de répondre à la main : le robot se tait
-  if (await env.CHATBOT_ETAT.get(clePause(canal, idCliente))) return;
-
   // c) Anti-doublon : Meta peut renvoyer le même message
   const idMessage = String((message && message.mid) || (postback && postback.mid) || '');
   if (idMessage) {
@@ -195,9 +197,15 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
     await env.CHATBOT_ETAT.put(cleVu, '1', { expirationTtl: 86400 });
   }
 
+  // Équipe en train de répondre : le robot se tait.
+  // V14.9 : le message de la cliente part dans la conversation du Stock
+  // (page Discussions) pour que l'équipe le lise et réponde de là-bas.
   const cle = cleConversation(canal, idCliente);
   const etat = await lireEtat(env, cle);
-  if (etat.pauseJusqua && etat.pauseJusqua > Date.now()) return; // l'équipe a la main
+  if ((await env.CHATBOT_ETAT.get(clePause(canal, idCliente))) || (etat.pauseJusqua && etat.pauseJusqua > Date.now())) {
+    ctx.waitUntil(transmettreMessageAuStock(env, canal, idCliente, 'c', message, postback).catch(e => console.log('Robot : message non transmis au Stock', e && e.message)));
+    return;
+  }
 
   // d) Bouton « Oui ✅ » du récapitulatif : pas besoin de l'IA
   const charge = (message && message.quick_reply && message.quick_reply.payload) || (postback && postback.payload) || '';
@@ -651,7 +659,8 @@ async function appliquerReponseIA(canal, idCliente, etat, r, catalogue, env, ctx
   const anciensArticles = new Set(etat.fiche.articles.map(l => l.productId));
 
   // Articles : chaque ligne doit exister vraiment (numéro, couleur, taille, stock)
-  if (Array.isArray(r.articles)) {
+  // V14.8 : une liste vide de l'IA ne vide pas les articles déjà choisis (sauf annulation)
+  if (Array.isArray(r.articles) && (r.articles.length || r.action === 'annuler')) {
     const lignes = [];
     for (const l of r.articles.slice(0, 10)) {
       const ligne = verifierLigne(l, catalogue);
@@ -734,7 +743,7 @@ async function appliquerReponseIA(canal, idCliente, etat, r, catalogue, env, ctx
     etat.pauseJusqua = Date.now() + PAUSE_HUMAIN_MS;
     console.log('Robot : conversation passée à l\'équipe (en silence)', canal, idCliente);
     // V14.1 : la discussion apparaît dans le Stock (« Discussions à traiter ») + notification
-    ctx.waitUntil(signalerDiscussion(env, canal, idCliente, texteCliente, r.comprehension).catch(e => console.log('Robot : discussion non signalée', e && e.message)));
+    ctx.waitUntil(signalerDiscussion(env, canal, idCliente, texteCliente, r.comprehension, etat).catch(e => console.log('Robot : discussion non signalée', e && e.message)));
     // V13.4 : étiquette dans la boîte de réception pour que l'équipe la trouve vite
     if (canal === 'facebook') await etiqueterPourEquipe(env, idCliente);
     return;
@@ -1302,7 +1311,7 @@ async function confirmerCommande(canal, idCliente, etat, env, ctx, outils) {
   if (!commande) {
     await envoyerTexte(env, idCliente, 'Petit souci avec votre commande 🙏 Notre équipe vous répond très vite.');
     etat.pauseJusqua = Date.now() + PAUSE_HUMAIN_MS;
-    ctx.waitUntil(signalerDiscussion(env, canal, idCliente, '', 'Commande pas terminée : fiche de commande refusée. À finir à la main.').catch(() => {}));
+    ctx.waitUntil(signalerDiscussion(env, canal, idCliente, '', 'Commande pas terminée : fiche de commande refusée. À finir à la main.', etat).catch(() => {}));
     return;
   }
   const resultat = await outils.creerCommandeChatbot(env, ctx, commande);
@@ -1327,26 +1336,125 @@ async function confirmerCommande(canal, idCliente, etat, env, ctx, outils) {
   // Autre erreur (Firebase, limite téléphone…) : l'équipe reprend
   await envoyerTexte(env, idCliente, 'Petit souci technique 🙏 Notre équipe vous répond très vite pour finir la commande.');
   etat.pauseJusqua = Date.now() + PAUSE_HUMAIN_MS;
-  ctx.waitUntil(signalerDiscussion(env, canal, idCliente, '', 'Commande pas terminée : souci technique. À finir à la main.').catch(() => {}));
+  ctx.waitUntil(signalerDiscussion(env, canal, idCliente, '', 'Commande pas terminée : souci technique. À finir à la main.', etat).catch(() => {}));
 }
 
 /* ---------- V14.1 : discussion passée à l'équipe → appli Stock ----------
    Liaison de service STOCK (même porte interne que les commandes, V12.6) :
    la discussion est rangée dans la liste « Discussions à traiter » du Stock
    et une notification part vers les téléphones de l'équipe.
-   On envoie : le canal, l'identifiant Meta de la cliente (pour ouvrir la
-   conversation), son prénom ou pseudo si Meta le donne, sa dernière
-   question et la raison comprise par le robot. Rien d'autre. */
-async function signalerDiscussion(env, canal, idCliente, question, pourquoi) {
+   V14.9 : on envoie aussi les derniers messages de la conversation et ce
+   que le robot a compris (fiche : articles, nom, téléphone, adresse), pour
+   que l'équipe lise tout et crée le colis depuis le Stock. Le Stock est
+   réservé aux admins et chefs connectés. */
+async function signalerDiscussion(env, canal, idCliente, question, pourquoi, etat) {
   if (!env.STOCK || typeof env.STOCK.nouvelleDiscussion !== 'function') return;
   const nom = await nomCliente(env, canal, idCliente);
+  const historique = etat && Array.isArray(etat.historique) ? etat.historique.slice(-12).map(m => ({
+    role: m.role === 'assistant' ? 'r' : 'c',
+    texte: texteCourt(m.texte, 600)
+  })).filter(m => m.texte && m.texte !== '(passée à l\'équipe)') : [];
+  if (texteCourt(question, 600)) historique.push({ role: 'c', texte: texteCourt(question, 600).replace(/^\[Vocal transcrit\] /, '🎤 ') });
   await env.STOCK.nouvelleDiscussion({
     canal,
     idCliente,
     nom,
     question: texteCourt(question, 300),
-    pourquoi: texteCourt(pourquoi, 200)
+    pourquoi: texteCourt(pourquoi, 200),
+    historique,
+    fiche: etat ? fichePourStock(etat.fiche) : null
   });
+}
+// Fiche lisible par le Stock (identifiants Firestore pour pré-remplir le colis)
+function fichePourStock(f) {
+  if (!f) return null;
+  const articles = (f.articles || []).filter(l => l.productId).slice(0, 10).map(l => ({
+    productId: String(l.productId), variantId: String(l.variantId || ''), nom: texteCourt(l.nom, 80),
+    couleur: texteCourt(l.couleur, 40), taille: texteCourt(l.taille, 40), qty: Number(l.qty) || 1, prix: Number(l.prix) || 0
+  }));
+  const fiche = {
+    articles, nom: texteCourt(f.nom, 80), telephone: texteCourt(f.telephone, 8),
+    gouvernorat: texteCourt(f.gouvernorat, 4), ville: texteCourt(f.ville, 80), adresse: texteCourt(f.adresse, 200)
+  };
+  return articles.length || fiche.nom || fiche.telephone ? fiche : null;
+}
+
+// V14.9 : message reçu pendant que l'équipe a la main (cliente) ou réponse
+// écrite dans la boîte Meta (équipe) → conversation du Stock.
+async function transmettreMessageAuStock(env, canal, idCliente, role, message, postback) {
+  if (!env.STOCK || typeof env.STOCK.messageDiscussion !== 'function') return;
+  const morceaux = [];
+  const photos = [];
+  if (postback && postback.title) morceaux.push(String(postback.title));
+  if (message && typeof message.text === 'string' && message.text.trim()) morceaux.push(message.text.trim());
+  const story = message && message.reply_to && message.reply_to.story;
+  if (story && typeof story.url === 'string') { morceaux.push('↩️ Réponse à une story'); photos.push(story.url); }
+  for (const piece of ((message && Array.isArray(message.attachments)) ? message.attachments : []).slice(0, 4)) {
+    const lien = piece && piece.payload && typeof piece.payload.url === 'string' ? piece.payload.url : '';
+    if (piece.type === 'audio' && lien && role === 'c') {
+      const texte = await transcrireVocal(lien, env);
+      morceaux.push(texte ? '🎤 ' + texte : '🎤 Vocal (pas compris : écoute-le dans Instagram / Messenger)');
+    } else if (piece.type === 'image' || piece.type === 'share' || piece.type === 'ig_reel' || piece.type === 'story_mention') {
+      if (lien) photos.push(lien);
+    } else if (piece.type === 'video') {
+      morceaux.push('🎥 Vidéo (à voir dans Instagram / Messenger)');
+    }
+  }
+  if (!morceaux.length && !photos.length) return;
+  await env.STOCK.messageDiscussion({
+    canal, idCliente, role,
+    texte: texteCourt(morceaux.join('\n'), 1000),
+    photos: photos.filter(l => /^https:\/\//.test(l)).slice(0, 4)
+  });
+}
+
+/* ---------- V14.9 : l'équipe répond DEPUIS le Stock ----------
+   Appelé seulement par le Worker du Stock (liaison de service, porte
+   « RobotEquipe » dans worker.js) : aucune adresse sur Internet.
+   Le message part au nom de la PAGE Roselle (jeton de la page), jamais
+   du compte personnel de la personne de l'équipe. */
+export async function equipeEnvoyer(env, d) {
+  const canal = d && (d.canal === 'instagram' || d.canal === 'facebook') ? d.canal : '';
+  const idCliente = d && typeof d.idCliente === 'string' && idValable(d.idCliente) ? d.idCliente : '';
+  const texte = String((d && d.texte) || '').trim().slice(0, LONGUEUR_MAX_MESSAGE);
+  if (!canal || !idCliente || !texte || !env.META_PAGE_TOKEN) return { ok: false, erreur: 'invalide' };
+  // Le robot se tait tout de suite (sans attendre l'écho de Meta)
+  await env.CHATBOT_ETAT.put(clePause(canal, idCliente), '1', { expirationTtl: PAUSE_HUMAIN_MS / 1000 });
+  try {
+    const r = await fetch(GRAPH + '/me/messages', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + env.META_PAGE_TOKEN, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ recipient: { id: idCliente }, messaging_type: 'RESPONSE', message: { text: texte, metadata: 'equipe-roselle' } })
+    });
+    if (r.ok) return { ok: true };
+    const erreur = ((await r.json().catch(() => ({}))) || {}).error || {};
+    console.error('Robot : réponse de l\'équipe refusée par Meta', r.status, erreur.code, erreur.error_subcode);
+    // Plus de 24 h depuis le dernier message de la cliente (règle de Meta)
+    if (erreur.code === 10 || erreur.error_subcode === 2018278 || erreur.error_subcode === 2534022) return { ok: false, erreur: '24h' };
+    return { ok: false, erreur: 'meta' };
+  } catch (e) {
+    return { ok: false, erreur: 'meta' };
+  }
+}
+// La cliente voit « Vu » quand l'équipe ouvre la conversation dans le Stock
+export async function equipeVu(env, d) {
+  const idCliente = d && typeof d.idCliente === 'string' && idValable(d.idCliente) ? d.idCliente : '';
+  if (!idCliente || !env.META_PAGE_TOKEN) return { ok: false };
+  const r = await appelGraph(env, '/me/messages', { recipient: { id: idCliente }, sender_action: 'mark_seen' });
+  return { ok: !!r };
+}
+// « Rendre au robot » : le robot reprend cette cliente tout de suite
+export async function equipeRendre(env, d) {
+  const canal = d && (d.canal === 'instagram' || d.canal === 'facebook') ? d.canal : '';
+  const idCliente = d && typeof d.idCliente === 'string' && idValable(d.idCliente) ? d.idCliente : '';
+  if (!canal || !idCliente || !env.CHATBOT_ETAT) return { ok: false };
+  await env.CHATBOT_ETAT.delete(clePause(canal, idCliente));
+  const cle = cleConversation(canal, idCliente);
+  const etat = await lireEtat(env, cle);
+  etat.pauseJusqua = 0;
+  await ecrireEtat(env, cle, etat);
+  console.log('Robot : cliente rendue au robot par l\'équipe', canal, idCliente);
+  return { ok: true };
 }
 
 // Prénom (Messenger) ou pseudo (Instagram) de la cliente, si Meta veut bien le donner.
