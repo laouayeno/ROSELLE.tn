@@ -57,7 +57,7 @@
     { "binding": "STOCK", "service": "rosellestock", "entrypoint": "Notifications" }
   ]
   // V13.0 : clés du robot META_APP_SECRET, META_PAGE_TOKEN, META_VERIFY_TOKEN, ANTHROPIC_API_KEY
-  // (secrets) et réglages ROBOT_TESTEURS, ROBOT_OUVERT, ROBOT_PLAFOND_JOUR, ROBOT_MESSAGE_CONFIRMATION
+  // (secrets) et réglages ROBOT_TESTEURS, ROBOT_OUVERT, ROBOT_PLAFOND_JOUR
   // (variables) : ajoutés à la main dans Cloudflare, jamais ici.
   // Clés secrètes FIREBASE_SA, TURNSTILE_SECRET et TURNSTILE_SITE_KEY : ajoutées
   // à la main dans Cloudflare (Workers > rosellestore > Paramètres > Variables
