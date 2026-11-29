@@ -29,7 +29,22 @@
        META_APP_SECRET, META_PAGE_TOKEN, META_VERIFY_TOKEN, ANTHROPIC_API_KEY.
    ============================================================ */
 
-import { traiterWebhookMeta } from './robot.js';
+import { WorkerEntrypoint } from 'cloudflare:workers';
+import { traiterWebhookMeta, equipeEnvoyer, equipeVu, equipeRendre } from './robot.js';
+
+/* ---------- V14.9 : porte INTERNE pour le Stock (équipe qui répond) ----------
+   Le Worker « rosellestock » l'appelle par une liaison de service
+   (wrangler.jsonc du Stock : services > SITE > entrypoint « RobotEquipe »).
+   Elle n'a AUCUNE adresse sur Internet : personne d'autre ne peut l'appeler.
+   Le Stock vérifie lui-même que la personne est admin ou chef avant. */
+export class RobotEquipe extends WorkerEntrypoint {
+  // d = { canal, idCliente, texte } → message envoyé au nom de la page Roselle
+  async envoyer(d) { return equipeEnvoyer(this.env, d); }
+  // d = { idCliente } → la cliente voit « Vu »
+  async vu(d) { return equipeVu(this.env, d); }
+  // d = { canal, idCliente } → le robot reprend la conversation
+  async rendre(d) { return equipeRendre(this.env, d); }
+}
 
 const PROJET = 'roselle-stock';
 const BASE = `https://firestore.googleapis.com/v1/projects/${PROJET}/databases/(default)/documents`;
