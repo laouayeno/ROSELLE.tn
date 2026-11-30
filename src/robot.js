@@ -216,6 +216,18 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
     return;
   }
 
+  // V15.0 (Oussama) : après le récapitulatif, un « oui » court écrit par la
+  // cliente (« ayh », « ey », « oui », « ok »…) confirme tout de suite, comme
+  // le bouton « Oui ✅ ». Pas d'appel à l'IA : avant, l'IA disait « pas sûre »
+  // pour « ayh » et la conversation partait à l'équipe sans réponse.
+  const texteOui = message && typeof message.text === 'string' ? message.text.trim() : '';
+  if (etat.etape === 'attente_confirmation' && seulementOui(texteOui) && ficheComplete(etat.fiche)) {
+    etat.historique.push({ role: 'user', texte: texteOui });
+    await confirmerCommande(canal, idCliente, etat, env, ctx, outils);
+    await ecrireEtat(env, cle, etat);
+    return;
+  }
+
   // V13.2 : commande réservée aux testeurs, « #accueil » dans Messenger :
   // installe le texte d'accueil de Messenger (affiché dans la discussion
   // vide, AVANT que la cliente écrive). Meta limite ce texte à 160 caractères.
@@ -1221,8 +1233,18 @@ function completerDepuisTexte(f, texte, catalogue) {
 // V14.8 : la cliente pose une vraie question (l'IA y répond) ou donne juste une info (le code mène)
 const MOTS_QUESTION = /[?؟]|(?<![\p{L}])(b?9add?e(ch|h)?|chnowa|chnoua|chnia|chniya|wa9tech|wa9teh|kifech|kifach|win|famma|fama|mawjoud|mawjouda|dispo|combien|quand|comment|pourquoi|quel|quelle|est-ce)(?![\p{L}])|قداش|بقداش|شنوة|شنية|وقتاش|كيفاش|وين|فما|موجود/iu;
 function estQuestion(texte) { return MOTS_QUESTION.test(String(texte || '')); }
+// V15.0 : le message ne contient QUE des mots de « oui » (+ merci, emojis…).
+// « oui mais taille M » ne passe pas : il va à l'IA comme avant.
+const MOTS_AUTOUR_DU_OUI = new Set(['je', 'c', 'bon', 'est', "c'est", 'merci', 'mercii', 'mrc', 'ya', 'madame', 'شكرا', 'yaychek', 'aychek']);
+function seulementOui(texte) {
+  if (!texte || texte.length > 40) return false;
+  const mots = texte.toLowerCase().replace(/\bc'?(est)? ?bon\b/g, 'ok').split(/[^\p{L}']+/u).filter(Boolean);
+  if (!mots.length || !mots.some(m => DIT_OUI.test(m))) return false;
+  return mots.every(m => DIT_OUI.test(m) || MOTS_AUTOUR_DU_OUI.has(m));
+}
+
 // La cliente dit oui après le récapitulatif
-const DIT_OUI = /^(oui|ouii+|ey+|eyh|ih|iyeh|ok+|okay|d'?accord|dacc?|behi|bahi|yes|confirm\w*|je confirme|c bon|c'?est bon|tamem|نعم|إيه|ايه|باهي|اوكي|أوكي|موافقة|نأكد)(?![\p{L}])/iu;
+const DIT_OUI = /^(oui|ouii+|ouais|wi|ey+|eyh|ih|iyeh|ay+|ayh|aye|ayeh|aywa|ok+|okay|oki|d'?accord|dacc?|behi|bahi|yes|confirm\w*|je confirme|c bon|c'?est bon|tamem|نعم|إيه|ايه|اي|أي|إي|ايوا|باهي|اوكي|أوكي|موافقة|نأكد)(?![\p{L}])/iu;
 // V14.8 : la cliente réécrit après sa commande (l'IA voulait la reconfirmer)
 const TEXTE_DEJA_COMMANDE = {
   arabizi: 'Commande mte3ek tsajlet ✅ estanna el moukelma 🌸',
