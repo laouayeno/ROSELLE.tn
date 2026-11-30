@@ -1468,12 +1468,14 @@ export async function equipeEnvoyer(env, d) {
   }
 }
 // V15.1 : seul un fichier de NOTRE compte Cloudinary peut partir au nom de la page
-// (image ou vidéo, adresse https sans caractère bizarre). Sinon : null.
+// (image, vidéo ou vocal, adresse https sans caractère bizarre). Sinon : null.
 const LIEN_MEDIA_EQUIPE = /^https:\/\/res\.cloudinary\.com\/vmmsu4z6\/(image|video)\/upload\/[A-Za-z0-9_,:.\/\-]{1,400}$/;
 function mediaEquipe(m) {
   if (!m || typeof m !== 'object' || typeof m.url !== 'string') return null;
   const t = LIEN_MEDIA_EQUIPE.exec(m.url);
   if (!t) return null;
+  // Vocal : rangé comme une « vidéo » chez Cloudinary, livré en MP3 (format lu par Meta)
+  if (m.type === 'audio') return t[1] === 'video' && /\.mp3$/.test(m.url) ? { type: 'audio', url: m.url } : null;
   return { type: t[1] === 'video' ? 'video' : 'image', url: m.url };
 }
 // La cliente voit « Vu » quand l'équipe ouvre la conversation dans le Stock
