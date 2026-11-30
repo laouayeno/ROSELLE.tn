@@ -38,7 +38,7 @@ import { traiterWebhookMeta, equipeEnvoyer, equipeVu, equipeRendre } from './rob
    Elle n'a AUCUNE adresse sur Internet : personne d'autre ne peut l'appeler.
    Le Stock vérifie lui-même que la personne est admin ou chef avant. */
 export class RobotEquipe extends WorkerEntrypoint {
-  // d = { canal, idCliente, texte } → message envoyé au nom de la page Roselle
+  // d = { canal, idCliente, texte, media? } → message (ou photo / vidéo, V15.1) envoyé au nom de la page Roselle
   async envoyer(d) { return equipeEnvoyer(this.env, d); }
   // d = { idCliente } → la cliente voit « Vu »
   async vu(d) { return equipeVu(this.env, d); }

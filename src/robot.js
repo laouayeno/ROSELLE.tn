@@ -1440,14 +1440,22 @@ export async function equipeEnvoyer(env, d) {
   const canal = d && (d.canal === 'instagram' || d.canal === 'facebook') ? d.canal : '';
   const idCliente = d && typeof d.idCliente === 'string' && idValable(d.idCliente) ? d.idCliente : '';
   const texte = String((d && d.texte) || '').trim().slice(0, LONGUEUR_MAX_MESSAGE);
-  if (!canal || !idCliente || !texte || !env.META_PAGE_TOKEN) return { ok: false, erreur: 'invalide' };
+  // V15.1 : photo ou vidéo envoyée par l'équipe (rangée sur NOTRE Cloudinary seulement)
+  const media = mediaEquipe(d && d.media);
+  if (!canal || !idCliente || (!texte && !media) || !env.META_PAGE_TOKEN) return { ok: false, erreur: 'invalide' };
   // Le robot se tait tout de suite (sans attendre l'écho de Meta)
   await env.CHATBOT_ETAT.put(clePause(canal, idCliente), '1', { expirationTtl: PAUSE_HUMAIN_MS / 1000 });
   try {
     const r = await fetch(GRAPH + '/me/messages', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + env.META_PAGE_TOKEN, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ recipient: { id: idCliente }, messaging_type: 'RESPONSE', message: { text: texte, metadata: 'equipe-roselle' } })
+      body: JSON.stringify({
+        recipient: { id: idCliente },
+        messaging_type: 'RESPONSE',
+        message: media
+          ? { attachment: { type: media.type, payload: { url: media.url } }, metadata: 'equipe-roselle' }
+          : { text: texte, metadata: 'equipe-roselle' }
+      })
     });
     if (r.ok) return { ok: true };
     const erreur = ((await r.json().catch(() => ({}))) || {}).error || {};
@@ -1458,6 +1466,15 @@ export async function equipeEnvoyer(env, d) {
   } catch (e) {
     return { ok: false, erreur: 'meta' };
   }
+}
+// V15.1 : seul un fichier de NOTRE compte Cloudinary peut partir au nom de la page
+// (image ou vidéo, adresse https sans caractère bizarre). Sinon : null.
+const LIEN_MEDIA_EQUIPE = /^https:\/\/res\.cloudinary\.com\/vmmsu4z6\/(image|video)\/upload\/[A-Za-z0-9_,:.\/\-]{1,400}$/;
+function mediaEquipe(m) {
+  if (!m || typeof m !== 'object' || typeof m.url !== 'string') return null;
+  const t = LIEN_MEDIA_EQUIPE.exec(m.url);
+  if (!t) return null;
+  return { type: t[1] === 'video' ? 'video' : 'image', url: m.url };
 }
 // La cliente voit « Vu » quand l'équipe ouvre la conversation dans le Stock
 export async function equipeVu(env, d) {
