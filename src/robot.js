@@ -243,7 +243,7 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
   }
 
   // e) Ce que la cliente a envoyé : texte, photos, vocal, réponse à une story
-  const entree = await lireContenuCliente(message, postback, env);
+  const entree = await lireContenuCliente(message, postback, env, idCliente);
   if (!entree.texte && !entree.images.length && !entree.vocalIncompris) return;
 
   const catalogue = await outils.lireCatalogue();
@@ -298,7 +298,7 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
 }
 
 // Transforme le message Meta en { texte, images:[{type,donnees}], resume }
-async function lireContenuCliente(message, postback, env) {
+async function lireContenuCliente(message, postback, env, idCliente) {
   const morceaux = [];
   const resume = [];
   const images = [];
@@ -333,7 +333,25 @@ async function lireContenuCliente(message, postback, env) {
     }
   }
   if (images.length && !morceaux.length) morceaux.push('(Photo envoyée sans texte.)');
-  return { texte: morceaux.join('\n'), images: images.slice(0, 3), resume: resume.join(' ') || '[message]', aVocal, vocalIncompris };
+  // V15.2 : ce que le CODE sait en plus, donné à l'IA à part (pas dans le texte
+  // de la cliente, pour ne pas fausser la langue détectée) :
+  //  - la cliente répond directement à une photo du robot → quel article ;
+  //  - les articles que le robot vient de proposer, dans l'ordre (« loul », « ethani »).
+  const contexte = [];
+  const repondA = message && message.reply_to && typeof message.reply_to.mid === 'string' ? message.reply_to.mid : '';
+  if (repondA) {
+    const vise = await env.CHATBOT_ETAT.get('photo:' + repondA, 'json').catch(() => null);
+    if (vise && Number.isInteger(vise.numero)) {
+      contexte.push(`INFO DU CODE : la cliente répond directement à la photo de l'Article n°${vise.numero} (${vise.nom}${vise.couleur ? ', couleur ' + vise.couleur : ''}). « Hedha / hetha / celui-ci » = CET article, tu en es sûre.`);
+    }
+  }
+  const proposes = idCliente ? await env.CHATBOT_ETAT.get(cleProposes(idCliente), 'json').catch(() => null) : null;
+  if (proposes && Array.isArray(proposes.articles) && proposes.articles.length > 1) {
+    contexte.push('INFO DU CODE : articles que tu viens de proposer en photo, dans l\'ordre : ' +
+      proposes.articles.map((a, i) => `${i + 1}) Article n°${a.numero} ${a.nom}`).join(' ; ') +
+      '. « Loul / el loula / el 1er / le premier » = le 1), « ethani / theni / el thenia / le 2e » = le 2), « ekher / le dernier » = le dernier.');
+  }
+  return { texte: morceaux.join('\n'), images: images.slice(0, 3), resume: resume.join(' ') || '[message]', aVocal, vocalIncompris, contexte: contexte.join('\n') };
 }
 
 /* ---------- L'IA ---------- */
@@ -543,6 +561,7 @@ async function demanderIA(env, catalogue, etat, entree, insister) {
     for (const img of entree.images) contenu.push({ type: 'image', source: { type: 'base64', media_type: img.type, data: img.donnees } });
   }
   contenu.push({ type: 'text', text: 'Message de la cliente :\n' + (entree.texte || '(photo)') });
+  if (entree.contexte) contenu.push({ type: 'text', text: entree.contexte });
   // V13.9 : le code reconnaît le type d'article (marioul = pull…) et le dit à l'IA,
   // qui se trompait encore (« ma3andnach mraywel » alors que le pull existe)
   const noteType = noteTypeDemande(entree.texte, catalogue);
@@ -1081,9 +1100,29 @@ async function envoyerPhotosDemandees(env, idCliente, photos, catalogue, dejaEnv
 // V13.3 (demande d'Oussama) : chaque photo est suivie, juste en dessous,
 // du nom de l'article, de sa couleur et de son prix (prix toujours tiré du catalogue)
 async function envoyerPhotoAvecPrix(env, idCliente, art, couleur) {
-  await envoyerImage(env, idCliente, couleur.photoGrande);
+  const idPhoto = await envoyerImage(env, idCliente, couleur.photoGrande);
   const nomCouleur = art.couleurs.length > 1 && couleur.couleur ? ' (' + couleur.couleur + ')' : '';
-  await envoyerTexte(env, idCliente, '📌 ' + nomSimple(art.nom, art.categorie) + nomCouleur + ' : ' + art.prix + ' DT');
+  const idTexte = await envoyerTexte(env, idCliente, '📌 ' + nomSimple(art.nom, art.categorie) + nomCouleur + ' : ' + art.prix + ' DT');
+  await retenirPhotoEnvoyee(env, idCliente, [idPhoto, idTexte], art, couleur);
+}
+
+/* V15.2 : mémoire des photos envoyées (KV, 2 jours)
+   - « photo:<id du message> » → article : si la cliente RÉPOND à cette photo
+     (ou au nom/prix juste dessous), le code sait de quel article elle parle ;
+   - « proposes:<cliente> » → articles proposés dans l'ordre (photos envoyées à
+     moins de 3 minutes d'écart = la même série) pour « loul / ethani ». */
+const DUREE_MEMOIRE_PHOTOS = 2 * 86400;
+function cleProposes(idCliente) { return 'proposes:' + idCliente; }
+async function retenirPhotoEnvoyee(env, idCliente, ids, art, couleur) {
+  try {
+    const fiche = { numero: art.numero, nom: art.nom, couleur: couleur && couleur.couleur ? couleur.couleur : '' };
+    for (const id of ids) if (id) await env.CHATBOT_ETAT.put('photo:' + id, JSON.stringify(fiche), { expirationTtl: DUREE_MEMOIRE_PHOTOS });
+    const avant = await env.CHATBOT_ETAT.get(cleProposes(idCliente), 'json').catch(() => null);
+    const recent = avant && Array.isArray(avant.articles) && Date.now() - Number(avant.heure || 0) < 3 * 60 * 1000;
+    const articles = recent ? avant.articles.filter(a => a.numero !== art.numero) : [];
+    articles.push({ numero: art.numero, nom: art.nom });
+    await env.CHATBOT_ETAT.put(cleProposes(idCliente), JSON.stringify({ heure: Date.now(), articles: articles.slice(-6) }), { expirationTtl: DUREE_MEMOIRE_PHOTOS });
+  } catch (e) { /* mémoire pas indispensable : le robot continue */ }
 }
 
 function verifierLigne(l, catalogue) {
@@ -1630,15 +1669,17 @@ async function envoyerTexte(env, idCliente, texte, boutons) {
   if (!t) return;
   const message = { text: t.slice(0, LONGUEUR_MAX_MESSAGE), metadata: 'robot-roselle' };
   if (boutons) message.quick_replies = boutons;
-  await envoyer(env, { recipient: { id: idCliente }, messaging_type: 'RESPONSE', message });
+  return envoyer(env, { recipient: { id: idCliente }, messaging_type: 'RESPONSE', message });
 }
+// Renvoient l'identifiant du message chez Meta (ou '' si refusé) — V15.2
 async function envoyerImage(env, idCliente, lien) {
-  await envoyer(env, { recipient: { id: idCliente }, messaging_type: 'RESPONSE', message: { attachment: { type: 'image', payload: { url: lien } }, metadata: 'robot-roselle' } });
+  return envoyer(env, { recipient: { id: idCliente }, messaging_type: 'RESPONSE', message: { attachment: { type: 'image', payload: { url: lien } }, metadata: 'robot-roselle' } });
 }
 async function envoyer(env, corps) {
   const r = await appelGraph(env, '/me/messages', corps);
   // On retient nos propres messages : leur « écho » ne doit pas mettre le robot en pause
   if (r && r.message_id) await env.CHATBOT_ETAT.put('envoye:' + r.message_id, '1', { expirationTtl: 3600 });
+  return r && r.message_id ? String(r.message_id) : '';
 }
 
 // Appel à l'API de Meta avec le jeton de la page (dans l'en-tête, jamais dans l'adresse)
