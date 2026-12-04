@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- V15.3 : page affichée quand une adresse n'existe pas sur rosellesite.com
+     (ex. rosellesite.com/abc). Page fixe et très légère : pas de Firebase,
+     pas de script, juste le logo et un bouton pour revenir à l'accueil.
+     Elle n'est pas indexée par Google (noindex). -->
+<meta name="robots" content="noindex">
+<title>Page introuvable · Elle روز</title>
+<link rel="icon" href="/favicon.ico">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+  /* Mêmes couleurs que le site : fond crème, texte noir, bouton noir */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; -webkit-text-size-adjust: 100%; }
+  body {
+    background: #F5F3EF;
+    color: #111111;
+    font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center;
+  }
+  .carte { max-width: 420px; width: 100%; }
+  .logo { width: 180px; max-width: 60%; height: auto; display: block; margin: 0 auto 20px; }
+  .code {
+    font-family: 'Playfair Display', Georgia, serif; font-style: italic;
+    font-size: 64px; line-height: 1; margin: 0 0 8px; color: #A39A8B;
+  }
+  h1 {
+    font-family: 'Playfair Display', Georgia, serif; font-weight: 500;
+    font-size: 26px; margin: 0 0 10px;
+  }
+  p { color: #6B6B6B; font-size: 16px; line-height: 1.5; margin: 0 0 28px; }
+  .bouton {
+    display: inline-block; background: #111111; color: #FFFFFF;
+    text-decoration: none; font-size: 16px; font-weight: 500;
+    padding: 15px 34px; border-radius: 14px;
+  }
+  .bouton:active { opacity: 0.8; }
+  .arabe { direction: rtl; margin-top: 18px; font-size: 15px; color: #6B6B6B; }
+</style>
+</head>
+<body>
+  <main class="carte">
+    <img class="logo" src="/logo-nom.png" alt="Elle روز">
+    <div class="code">404</div>
+    <h1>Page introuvable</h1>
+    <p>Cette page n'existe pas ou a été déplacée.<br>Nos articles vous attendent sur l'accueil.</p>
+    <a class="bouton" href="/">Retour à l'accueil</a>
+    <div class="arabe">الصفحة هذي موش موجودة</div>
+  </main>
+</body>
+</html>
