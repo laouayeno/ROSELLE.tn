@@ -28,6 +28,7 @@
      ROBOT_TESTEURS (identifiants séparés par des virgules). Tous les
      autres messages sont ignorés (l'équipe répond comme avant).
      Pour l'ouvrir à toutes les clientes : variable ROBOT_OUVERT = "oui".
+     Messenger seulement (messages privés, sans commentaires) : ROBOT_OUVERT = "messenger".
    - Si quelqu'un de l'équipe répond à la main dans la boîte Meta, le robot
      se tait 12 h dans cette conversation.
    - Plafond de dépense IA par jour (ROBOT_PLAFOND_JOUR, en dollars,
@@ -143,7 +144,7 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
   if (message && message.is_echo) {
     const idCliente = String(ev.recipient.id || '');
     if (!idValable(idCliente) || !message.mid) return;
-    if (!clienteAutorisee(env, idCliente)) return;
+    if (!clienteAutorisee(env, idCliente, canal, 'message')) return;
     const duRobot = message.metadata === 'robot-roselle' || (await env.CHATBOT_ETAT.get('envoye:' + message.mid));
     if (duRobot) return;
     const heureEcho = Number(ev.timestamp) || Date.now();
@@ -168,7 +169,7 @@ async function traiterMessage(canal, idCompte, ev, env, ctx, outils) {
   if (!idValable(idCliente) || idCliente === String(idCompte)) return;
 
   // b) Mode test : seulement les comptes testeurs (identifiant noté dans les journaux)
-  if (!clienteAutorisee(env, idCliente)) {
+  if (!clienteAutorisee(env, idCliente, canal, 'message')) {
     console.log('Robot : message ignoré (mode test), expéditeur', canal, idCliente);
     return;
   }
@@ -1574,7 +1575,7 @@ async function traiterCommentaire(canal, idCompte, changement, env, ctx, outils)
   idCommentaire = String(idCommentaire || ''); idPublication = String(idPublication || ''); idAuteur = String(idAuteur || '');
   if (!idValable(idCommentaire) || !idValable(idPublication) || !idValable(idAuteur)) return;
   if (idAuteur === String(idCompte)) return; // nos propres réponses
-  if (!clienteAutorisee(env, idAuteur)) { console.log('Robot : commentaire ignoré (mode test), auteur', canal, idAuteur); return; }
+  if (!clienteAutorisee(env, idAuteur, canal, 'commentaire')) { console.log('Robot : commentaire ignoré (mode test), auteur', canal, idAuteur); return; }
   if (!COMMENTAIRE_QUESTION.test(String(texte || ''))) return; // « ❤️ », tags d'amies… : rien
 
   const cleVu = 'com:' + idCommentaire;
@@ -1837,8 +1838,17 @@ function idValable(id) { return typeof id === 'string' && /^[0-9_]{1,40}$/.test(
 function estTesteur(env, id) {
   return String(env.ROBOT_TESTEURS || '').split(',').map(x => x.trim()).filter(Boolean).includes(id);
 }
-function clienteAutorisee(env, id) {
+// Qui a droit au robot ?
+//  - ROBOT_OUVERT = "oui"       : tout le monde (messages ET commentaires,
+//                                 Messenger ET Instagram) ;
+//  - ROBOT_OUVERT = "messenger" : V15.4, toutes les clientes, mais SEULEMENT
+//                                 les messages privés Messenger (pas les
+//                                 commentaires, pas Instagram) ;
+//  - sinon                      : seulement les testeurs (ROBOT_TESTEURS).
+// Les testeurs ont toujours droit à tout.
+function clienteAutorisee(env, id, canal, type) {
   if (env.ROBOT_OUVERT === 'oui') return true;
+  if (env.ROBOT_OUVERT === 'messenger' && canal === 'facebook' && type === 'message') return true;
   return estTesteur(env, id);
 }
 function texteCourt(v, max) { return typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, max) : ''; }
