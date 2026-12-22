@@ -1355,6 +1355,10 @@
   .texte-ar-ligne { font-family: 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; text-align: right; font-size: 0.9em; opacity: 0.9; }
   .champ label .texte-ar { opacity: 0.75; font-weight: 400; }
   #bouton-valider-commande::after { content: none; } /* V12.1 : pas de flèche (le texte bilingue est long) */
+  /* V15.8 : bouton « Confirmer la commande » en vert, pour qu'on voie tout de suite
+     où appuyer (les autres boutons de la page restent blancs). */
+  #bouton-valider-commande { background: #15803D; }
+  #bouton-valider-commande:hover { background: #126B33; }
   .fenetre-ajout-fond {
     position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 200;
     display: flex; align-items: flex-end; justify-content: center;
@@ -1607,7 +1611,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.7</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.8</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
