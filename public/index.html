@@ -1355,10 +1355,12 @@
   .texte-ar-ligne { font-family: 'Noto Sans Arabic', 'Geeza Pro', Tahoma, sans-serif; text-align: right; font-size: 0.9em; opacity: 0.9; }
   .champ label .texte-ar { opacity: 0.75; font-weight: 400; }
   #bouton-valider-commande::after { content: none; } /* V12.1 : pas de flèche (le texte bilingue est long) */
-  /* V15.8 : bouton « Confirmer la commande » en vert, pour qu'on voie tout de suite
-     où appuyer (les autres boutons de la page restent blancs). */
-  #bouton-valider-commande { background: #15803D; }
-  #bouton-valider-commande:hover { background: #126B33; }
+  /* V15.8 / V15.9 : les boutons qui mènent à l'achat sont verts, pour qu'on voie tout
+     de suite où appuyer : « Acheter maintenant » (fiche article + fenêtre après l'ajout
+     au panier), « Passer la commande » (panier) et « Confirmer la commande ».
+     Les autres boutons restent blancs ; un bouton grisé (taille pas choisie) reste gris. */
+  .bouton-ajouter:not(:disabled), #bouton-passer-commande, #bouton-valider-commande { background: #15803D; }
+  .bouton-ajouter:not(:disabled):hover, #bouton-passer-commande:hover, #bouton-valider-commande:hover { background: #126B33; }
   .fenetre-ajout-fond {
     position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 200;
     display: flex; align-items: flex-end; justify-content: center;
@@ -1611,7 +1613,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.8</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.9</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -5443,7 +5445,7 @@ function vuePanier() {
         <div>💵 Paiement à la livraison : vous payez en espèces à la réception du colis.</div>
         <div class="texte-ar-ligne" lang="ar" dir="rtl">الدفع عند الاستلام نقداً</div>
       </div>
-      <button class="bouton-principal" style="width:100%;" onclick="naviguerVers('commande')">${bilingue('Passer la commande')}</button>
+      <button id="bouton-passer-commande" class="bouton-principal" style="width:100%;" onclick="naviguerVers('commande')">${bilingue('Passer la commande')}</button>
       <button type="button" class="bouton-secondaire" style="width:100%; margin-top:12px;" onclick="continuerMesAchats()">${bilingue('Continuer mes achats')}</button>
     </div>
   `;
