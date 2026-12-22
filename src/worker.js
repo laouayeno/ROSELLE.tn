@@ -243,7 +243,11 @@ function verifierCommande(c) {
   const refsAppareil = (Array.isArray(c.refsAppareil) ? c.refsAppareil : [])
     .filter(r => typeof r === 'string' && /^WEB-[0-9]{6,20}$/.test(r))
     .slice(0, 10);
-  return { ref, clientName, phone, address, remark, items, deliveryFee: c.deliveryFee, gouvernorat, refsAppareil };
+  // V15.4 : numéro de la pub Meta d'où vient la cliente (facultatif).
+  // Un numéro bizarre est simplement ignoré, jamais une raison de refuser la commande.
+  const pub = typeof c.pub === 'string' && /^[0-9]{5,25}$/.test(c.pub) ? c.pub : '';
+
+  return { ref, clientName, phone, address, remark, items, deliveryFee: c.deliveryFee, gouvernorat, refsAppareil, pub };
 }
 
 /* ---------- V12.6 : prévenir l'appli Stock d'une nouvelle commande ----------
@@ -542,6 +546,7 @@ async function enregistrerAvecTransaction(jeton, commande) {
       };
       if (commande.gouvernorat) colis.gouvernorat = commande.gouvernorat; // V2.35
       if (commande.source) colis.source = commande.source; // V12.9 : 'instagram' ou 'facebook' (robot DM)
+      if (commande.pub) colis.pub = commande.pub; // V15.4 : pub d'origine, lue par la page « Publicités » du Stock
       ecritures.push({
         update: { name: nomColis, fields: versFirestore(colis).mapValue.fields }, // V6.8 : nom = référence
         currentDocument: { exists: false }
