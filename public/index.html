@@ -1595,7 +1595,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.3</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.4</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -1772,6 +1772,43 @@ const suivi = (() => {
     passageCommande() {
       pixelFacebook.debutCommande(); // V12.8
       if (premiereFois('commande')) envoyer({ e: 'commande' });
+    }
+  };
+})();
+
+/* ============================================================
+   V15.4 : PUB D'ORIGINE D'UNE COMMANDE
+   ------------------------------------------------------------
+   Le lien d'une pub Facebook / Instagram porte l'étiquette
+   « pub=<numéro de la pub> ». On garde ce numéro 7 jours sur
+   l'appareil et on le joint à la commande : la page « Publicités »
+   du Stock sait ainsi quelle pub a rapporté quelle commande.
+   C'est le numéro de la pub, pas celui de la cliente.
+   Sans étiquette, rien ne change. Toute erreur est ignorée : ceci
+   ne peut jamais bloquer une commande.
+   ============================================================ */
+const pubOrigine = (() => {
+  const CLE = 'roselle_pub';
+  const DUREE = 7 * 24 * 3600 * 1000; // 7 jours
+  const valable = id => typeof id === 'string' && /^[0-9]{5,25}$/.test(id);
+  let courante = null; // { id, le } : sert si la mémoire du navigateur est bloquée
+
+  try {
+    // L'étiquette peut être avant le « # » de l'adresse, ou après (#produit/…?pub=…).
+    const apresDiese = window.location.hash.split(/[?&]/).slice(1).join('&');
+    const id = new URLSearchParams(window.location.search).get('pub') || new URLSearchParams(apresDiese).get('pub');
+    if (valable(id)) {
+      courante = { id, le: Date.now() };
+      localStorage.setItem(CLE, JSON.stringify(courante)); // la dernière pub touchée gagne
+    }
+  } catch (e) {}
+
+  return {
+    lire() {
+      let trouvee = courante;
+      try { trouvee = JSON.parse(localStorage.getItem(CLE)) || courante; } catch (e) {}
+      const age = trouvee ? Date.now() - trouvee.le : -1;
+      return trouvee && valable(trouvee.id) && age >= 0 && age < DUREE ? trouvee.id : undefined;
     }
   };
 })();
@@ -2599,7 +2636,8 @@ function construireHash(vue, parametres) {
 
 // Relit l'URL actuelle et en déduit la vue + les paramètres à afficher
 function analyserHash() {
-  const brut = window.location.hash.replace(/^#/, '');
+  // V15.4 : on ignore ce qu'une pub ajoute au bout de l'adresse (#produit/abc?pub=123).
+  const brut = window.location.hash.replace(/^#/, '').split(/[?&]/)[0];
   if (!brut) return { vue: 'accueil', parametres: {} };
   const [vue, param] = brut.split('/');
   if (vue === 'catalogue' && param) return { vue: 'catalogue', parametres: { categorie: decodeURIComponent(param) } };
@@ -5632,7 +5670,7 @@ function envoyerCommande() {
       return fetch('/api/commande', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...nouveauColis, gouvernorat, turnstile: jetonTurnstile, refsAppareil: refsCommandesAppareil() }) // V2.35 : le Worker ajoute le gouvernorat au colis
+        body: JSON.stringify({ ...nouveauColis, gouvernorat, turnstile: jetonTurnstile, refsAppareil: refsCommandesAppareil(), pub: pubOrigine.lire() }) // V2.35 : le Worker ajoute le gouvernorat au colis
       });
     })
     .then(async (reponse) => {
