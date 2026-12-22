@@ -1089,6 +1089,14 @@
   }
   .swatch-couleur.selectionne .rond-couleur { border-color: var(--rose-fonce); }
   .swatch-couleur.selectionne .nom-pastille { color: var(--texte); font-weight: 600; }
+  /* V15.5 : articles liés (même modèle, 2 couleurs) : petite photo en hauteur au lieu du rond */
+  .swatch-couleur.avec-photo { width: 74px; }
+  .swatch-couleur.avec-photo .rond-couleur {
+    width: 66px; height: 88px; border-radius: 8px; background: var(--blanc);
+    border: 1px solid var(--rose-clair);
+  }
+  .swatch-couleur.avec-photo img { border-radius: 6px; }
+  .swatch-couleur.avec-photo.selectionne .rond-couleur { border: 2px solid var(--rose-fonce); padding: 1px; }
 
   .options-taille { display: flex; gap: 8px; flex-wrap: wrap; }
   .bouton-taille {
@@ -1595,7 +1603,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.4</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.5</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -2695,6 +2703,9 @@ function appliquerNavigation(vue, parametres) {
 window.addEventListener('hashchange', () => {
   const { vue, parametres } = analyserHash();
   appliquerNavigation(vue, parametres);
+  // V15.5 : passage d'une couleur à l'autre entre articles liés : on reste au même endroit
+  if (positionArticleLie !== null) window.scrollTo({ top: positionArticleLie, behavior: 'instant' });
+  positionArticleLie = null;
 });
 
 // Ordinateur : ouvre la bande « Collections » ou « Contact » sous la barre.
@@ -2971,6 +2982,83 @@ function contenuRondCouleur(nomCouleur, photo) {
   const code = couleurPastille(nomCouleur);
   if (code) return `<span class="fond-couleur" style="background:${code};"></span>`;
   return photo ? `<img src="${echapper(photoOptimisee(photo, 100))}" alt="">` : '';
+}
+
+/* ============================================================
+   V15.5 : ARTICLES LIÉS (même modèle, enregistré sous 2 noms)
+   ------------------------------------------------------------
+   Les 2 jeans Barrel sont le même modèle en 2 couleurs, mais 2 articles
+   séparés dans le Stock (choix d'Oussama : ne pas les changer). Sur la
+   fiche de chacun, le choix « Couleur » montre donc les 2 couleurs, avec
+   une petite photo ; toucher l'autre couleur ouvre la fiche de l'autre.
+   Nom, prix, stock, panier et commande restent ceux de chaque article.
+   - id    : numéro de l'article dans publicCatalog ;
+   - photo : nom du fichier de la photo à montrer (jean seul, à plat).
+     Si elle est supprimée du Stock, on prend la 1re photo de la couleur.
+   Un article retiré du catalogue n'est simplement plus proposé.
+   Pour lier d'autres articles : ajouter un groupe à cette liste.
+   ============================================================ */
+const ARTICLES_LIES = [
+  [
+    { id: 'gFpRC81tm1kZZsdzokED', photo: 'ururnss9c8poytrr1bcq' }, // Céleste Barrel Jeans (J0002)
+    { id: 'huKy8yciSnhlszKGBZFf', photo: 'bgjp8aff2pwxgwfkxpzg' }  // Léonie Barrel Jeans (J0001)
+  ]
+];
+
+// Groupe de l'article, limité à ceux qui sont encore dans le catalogue.
+// Liste vide s'il n'a aucun autre article à proposer (fiche normale).
+function groupeArticlesLies(produitId) {
+  const groupe = ARTICLES_LIES.find(g => g.some(a => a.id === produitId)) || [];
+  const presents = groupe.filter(a => trouverProduit(a.id));
+  return presents.length > 1 ? presents : [];
+}
+
+// Une pastille « couleur » : rond uni, ou petite photo pour un article lié.
+function pastilleCouleurHTML(couleur, contenu, clic, options = {}) {
+  return `
+    <button type="button" class="swatch-couleur${options.avecPhoto ? ' avec-photo' : ''}"
+        ${options.autreArticle ? '' : `data-couleur="${echapper(couleur)}"`}
+        title="${echapper(options.autreArticle ? options.autreArticle + ' – ' + couleur : couleur)}" onclick="${clic}">
+      <span class="rond-couleur">${contenu}</span>
+      <span class="nom-pastille">${echapper(couleur)}</span>
+    </button>`;
+}
+
+// Toutes les pastilles de la fiche. Article lié : les couleurs du groupe,
+// toujours dans le même ordre, pour qu'elles ne bougent pas d'une fiche à l'autre.
+function pastillesFicheHTML(produit) {
+  const couleursDe = p => [...new Set((p.variants || []).map(v => v.color))];
+  const photosDe = (p, couleur) => photosVariante((p.variants || []).find(v => v.color === couleur));
+  const pastille = (p, couleur, lien) => {
+    const photos = photosDe(p, couleur);
+    const clic = `choisirCouleur(${enJs(p.id)}, ${enJs(couleur)})`;
+    if (!lien) return pastilleCouleurHTML(couleur, contenuRondCouleur(couleur, photos[0]), clic);
+    const photo = photos.find(u => u.includes(lien.photo)) || photos[0];
+    const contenu = photo
+      ? `<img src="${echapper(photoOptimisee(photo, 100, '3:4'))}" alt="">`
+      : contenuRondCouleur(couleur, '');
+    if (p.id === produit.id) return pastilleCouleurHTML(couleur, contenu, clic, { avecPhoto: true });
+    return pastilleCouleurHTML(couleur, contenu, `ouvrirArticleLie(${enJs(p.id)})`,
+      { avecPhoto: true, autreArticle: p.name || '' });
+  };
+
+  const groupe = groupeArticlesLies(produit.id);
+  if (!groupe.length) return couleursDe(produit).map(c => pastille(produit, c, null)).join('');
+  return groupe.map(lien => {
+    const p = trouverProduit(lien.id);
+    const couleurs = couleursDe(p);
+    // Autre article : une seule pastille, elle ouvre sa fiche
+    return (p.id === produit.id ? couleurs : couleurs.slice(0, 1)).map(c => pastille(p, c, lien)).join('');
+  }).join('');
+}
+
+// Ouvre la fiche de l'autre couleur, sans remonter en haut de la page, comme
+// un simple changement de couleur. L'adresse est remplacée (pas ajoutée) :
+// « Retour » ramène à la page d'avant, pas à l'autre jean.
+let positionArticleLie = null;
+function ouvrirArticleLie(produitId) {
+  positionArticleLie = window.scrollY;
+  window.location.replace(construireHash('produit', { produitId }));
 }
 
 function photosVariante(variant) {
@@ -4493,8 +4581,6 @@ function vueProduit(produitId) {
   if (!produit) {
     return `<div class="message-vide">Cet article n'est plus disponible.</div>`;
   }
-  const variants = produit.variants || [];
-  const couleurs = [...new Set(variants.map(v => v.color))];
   const { actuel, ancien } = prixUnitaireEffectif(produit);
   const aDesPaliers = Array.isArray(produit.promoPaliers) && produit.promoPaliers.length > 0;
 
@@ -4535,15 +4621,7 @@ function vueProduit(produitId) {
           <div class="bloc-choix">
             <label>Couleur<span class="nom-couleur-choisie" id="nom-couleur-choisie"></span></label>
             <div class="options-couleur" id="options-couleur">
-              ${couleurs.map(couleur => {
-                const v = variants.find(v => v.color === couleur);
-                const photoSwatch = photosVariante(v)[0];
-                return `
-                  <button type="button" class="swatch-couleur" data-couleur="${echapper(couleur)}" title="${echapper(couleur)}" onclick="choisirCouleur(${enJs(produitId)}, ${enJs(couleur)})">
-                    <span class="rond-couleur">${contenuRondCouleur(couleur, photoSwatch)}</span>
-                    <span class="nom-pastille">${echapper(couleur)}</span>
-                  </button>`;
-              }).join('')}
+              ${pastillesFicheHTML(produit)}
             </div>
           </div>
 
@@ -4726,7 +4804,7 @@ function choisirPremiereCouleur(produitId) {
   const produit = trouverProduit(produitId);
   if (!produit) return;
   if (Array.isArray(produit.promoPaliers) && produit.promoPaliers.length) return;
-  const pastilles = [...document.querySelectorAll('#options-couleur .swatch-couleur')];
+  const pastilles = [...document.querySelectorAll('#options-couleur .swatch-couleur[data-couleur]')];
   if (!pastilles.length) return;
   const variantes = produit.variants || [];
   const couleurs = pastilles.map(el => el.dataset.couleur);
