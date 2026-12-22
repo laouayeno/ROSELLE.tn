@@ -1027,6 +1027,10 @@
   .details-produit h1 { font-size: 1.7rem; margin-top: 6px; }
   .details-produit .prix { font-size: 1.15rem; color: var(--rose-fonce); margin-top: 10px; }
   .details-produit .ref { color: var(--texte-doux); font-size: 0.78rem; margin-top: 4px; }
+  /* V15.7 : 3 points forts sous le prix (une coche + une phrase courte par ligne) */
+  .points-forts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 7px; }
+  .points-forts li { display: flex; align-items: center; gap: 9px; font-size: 0.9rem; line-height: 1.35; color: var(--texte); }
+  .points-forts svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--dore); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 
   .bloc-choix { margin-top: 26px; }
   .bloc-choix label { display: block; font-size: 0.82rem; color: var(--texte-doux); margin-bottom: 8px; }
@@ -1603,7 +1607,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.6</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.7</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -4616,6 +4620,7 @@ function vueProduit(produitId) {
         <h1>${echapper(produit.name)}</h1>
         <div class="prix">${ancien ? `<span class="prix-barre">${prixFormat(ancien)}</span>` : ''}${prixFormat(actuel)}</div>
         ${produit.ref ? `<div class="ref">Réf. ${echapper(produit.ref)}</div>` : ''}
+        ${pointsFortsHTML(produit.id)}
 
         ${aDesPaliers ? `
         <div class="bloc-choix">
@@ -4671,6 +4676,36 @@ function vueProduit(produitId) {
     ${bandeMarqueHTML()}
     ${vousAimerezAussiHTML(produit)}
   `;
+}
+
+/* ============================================================
+   V15.7 : 3 POINTS FORTS sous le prix
+   ------------------------------------------------------------
+   Visibles sans rien ouvrir, pour la cliente qui arrive d'une pub.
+   2 phrases propres à l'article + la livraison, commune à tous.
+   Clé = numéro de l'article dans publicCatalog. Un article absent de
+   la liste n'affiche rien (fiche normale).
+   N'écrire que des faits vérifiés (description du Stock ou Oussama).
+   ============================================================ */
+const POINT_LIVRAISON = 'Livraison en 48 h';
+
+const POINTS_FORTS = {
+  'gFpRC81tm1kZZsdzokED': ['100 % coton', 'Taille haute, coupe confortable'],              // Céleste Barrel Jeans
+  'huKy8yciSnhlszKGBZFf': ['100 % coton', 'Taille haute, coupe confortable'],              // Léonie Barrel Jeans
+  '8zZTUqA7sfULMQda11bz': ['Tissu Karla premium, fluide', 'Confortable toute la journée'], // Timeless Pants
+  'xBjvHhZZeFzuR3LVILay': ['Popeline de coton', 'Rose brodée en fil doré'],                // Robe Rosa
+  '4EzH1b6rRTqb7pzMR5TA': ['Laine douce, qui ne gratte pas', 'Dentelle française aux poignets'], // Cardigan Céleste
+  'CU3VG2ghKO4rX1du9bWB': ['Laine douce, qui ne gratte pas', 'Se porte sur une ou deux épaules'], // Pull Eline
+  'sjmwY8TuGAA7FsEULYDI': ['Brandebourgs travaillés à la main', 'Rose brodée au poignet']  // Chemise Chinois
+};
+
+function pointsFortsHTML(produitId) {
+  const points = POINTS_FORTS[produitId];
+  if (!points) return '';
+  const lignes = [...points, POINT_LIVRAISON].map(point => `
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>${echapper(point)}</li>`).join('');
+  return `<ul class="points-forts">${lignes}
+        </ul>`;
 }
 
 /* ============================================================
