@@ -1603,7 +1603,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.5</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.6</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -1916,12 +1916,18 @@ const pixelFacebook = (() => {
     };
   }
 
+  // V15.6 : fiche ouverte directement (lien d'une pub, page rafraîchie) : le
+  // catalogue n'est pas encore chargé. On retient l'article, et la vue est
+  // envoyée une seule fois dès qu'il arrive (voir catalogueCharge).
+  let vueEnAttente = null;
+
   return {
     // Fiche article ouverte
     vueArticle(id) {
       if (!actif) return;
       try {
         const produit = trouverProduit(id);
+        vueEnAttente = produit ? null : id;
         if (!produit) return;
         envoyer('ViewContent', {
           content_ids: [String(id)], content_type: 'product',
@@ -1929,6 +1935,12 @@ const pixelFacebook = (() => {
           value: prixArticle(produit), currency: DEVISE
         });
       } catch (e) {}
+    },
+    // V15.6 : catalogue reçu : envoie la vue retenue, si la cliente est toujours sur cette fiche
+    catalogueCharge() {
+      if (!vueEnAttente) return;
+      if (etat.vueActuelle === 'produit' && etat.parametresVue.produitId === vueEnAttente) this.vueArticle(vueEnAttente);
+      else vueEnAttente = null;
     },
     // Article ajouté au panier (ou « Acheter maintenant »)
     ajoutPanier(id) {
@@ -2409,6 +2421,7 @@ db.collection('publicCatalog').onSnapshot(
       .filter(p => !String(p.name || '').startsWith('TEST-CHARGE'));
     etat.chargementTermine = true;
     rafraichirApresDonnees();
+    pixelFacebook.catalogueCharge(); // V15.6
   },
   (erreur) => {
     console.error('Erreur de chargement du catalogue :', erreur);
