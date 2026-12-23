@@ -1291,6 +1291,16 @@
   .recap-commande { background: var(--ivoire); border-radius: 3px; padding: 18px; margin-bottom: 26px; }
   .recap-commande .ligne-recap { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 5px 0; }
 
+  /* V16.0 : une ligne par article, avec sa petite photo */
+  .article-recap { display: flex; gap: 12px; align-items: center; padding: 6px 0; font-size: 0.85rem; }
+  .article-recap img, .article-recap-sans-photo {
+    width: 56px; height: 74px; object-fit: cover; border-radius: 8px; background: var(--rose-clair); flex-shrink: 0;
+  }
+  .article-recap-texte { flex: 1; min-width: 0; }
+  .article-recap-nom { font-weight: 600; }
+  .article-recap-details { color: var(--texte-doux); margin-top: 3px; }
+  .article-recap-prix { white-space: nowrap; }
+
   /* ===== Confirmation ===== */
   .bloc-confirmation { text-align: center; padding: 70px 20px; }
   .bloc-confirmation .icone-check {
@@ -5568,9 +5578,20 @@ function vueCommande() {
         </div>
 
         <div class="recap-commande">
-          ${lignes.map(l => `
-            <div class="ligne-recap"><span>${echapper(l.name)} (${echapper(l.color)}, ${echapper(l.size)}) ×${Number(l.qty) || 0}</span><span>${prixFormat(l.qty * l.price)}</span></div>
-          `).join('')}
+          ${lignes.map(l => {
+            // V16.0 : petite photo de l'article (même adresse que la fenêtre d'ajout au panier : déjà téléchargée)
+            const photo = urlSure(l.photo) ? photoOptimisee(l.photo, 120) : '';
+            const details = [l.color, l.size].filter(Boolean).join(' · ');
+            return `
+            <div class="article-recap">
+              ${photo ? `<img src="${echapper(photo)}" alt="">` : '<div class="article-recap-sans-photo"></div>'}
+              <div class="article-recap-texte">
+                <div class="article-recap-nom">${echapper(l.name)}</div>
+                <div class="article-recap-details">${details ? echapper(details) + ' · ' : ''}×${Number(l.qty) || 0}</div>
+              </div>
+              <span class="article-recap-prix">${prixFormat(l.qty * l.price)}</span>
+            </div>`;
+          }).join('')}
           <div class="ligne-recap" style="margin-top:8px; border-top:1px solid var(--dore); padding-top:10px;">
             <span>${bilingue('Sous-total')}</span><span>${prixFormat(sousTotal)}</span>
           </div>
