@@ -1269,6 +1269,25 @@
     font-size: 0.85rem; color: var(--rose-fonce); margin-bottom: 26px;
   }
 
+  /* V16.0 : mode d'emploi en 3 étapes, en haut du formulaire de commande */
+  .etapes-commande {
+    background: var(--rose-clair); border-radius: 3px; padding: 16px;
+    font-size: 0.88rem; line-height: 1.45; color: var(--rose-fonce); margin-bottom: 26px;
+  }
+  .etapes-titre {
+    display: flex; justify-content: space-between; gap: 12px;
+    font-weight: 600; font-size: 0.98rem; margin-bottom: 12px;
+  }
+  .etape { display: flex; gap: 12px; align-items: flex-start; }
+  .etape + .etape { margin-top: 12px; }
+  .etape-numero {
+    width: 26px; height: 26px; border-radius: 50%; background: var(--rose-fonce); color: var(--blanc);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    font-size: 0.85rem; font-weight: 600;
+  }
+  .etape-texte { flex: 1; min-width: 0; }
+  .etape-vert { color: #126B33; white-space: nowrap; } /* même vert que le bouton « Confirmer la commande » */
+
   .recap-commande { background: var(--ivoire); border-radius: 3px; padding: 18px; margin-bottom: 26px; }
   .recap-commande .ligne-recap { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 5px 0; }
 
@@ -1613,7 +1632,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V15.9</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.0</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -5487,12 +5506,34 @@ function vueCommande() {
       <h1 style="font-size:1.6rem; margin-bottom:6px;">Vos coordonnées de livraison</h1>
       <div class="texte-ar-ligne" lang="ar" dir="rtl" style="font-size:1.2rem; margin-bottom:24px;">معلومات التوصيل</div>
 
-      <!-- V12.1 : rappel rassurant, en français et en arabe -->
-      <div class="rappel-paiement">
-        <div>💵 Paiement à la livraison : vous payez en espèces à la réception du colis.</div>
-        <div class="texte-ar-ligne" lang="ar" dir="rtl">الدفع عند الاستلام نقداً</div>
-        <div style="margin-top:8px;">📞 Nous vous appelons pour confirmer avant l'envoi.</div>
-        <div class="texte-ar-ligne" lang="ar" dir="rtl">سنتصل بك لتأكيد الطلب قبل الإرسال</div>
+      <!-- V16.0 : mode d'emploi en 3 étapes, en français et en arabe
+           (remplace le rappel « Paiement à la livraison », repris dans l'étape 3) -->
+      <div class="etapes-commande">
+        <div class="etapes-titre">
+          <span>Comment commander ?</span>
+          <span class="texte-ar" lang="ar" dir="rtl">كيف تطلبين؟</span>
+        </div>
+        <div class="etape">
+          <span class="etape-numero">1</span>
+          <div class="etape-texte">
+            <div><b>Remplissez les cases</b> ci-dessous : nom, téléphone, adresse.</div>
+            <div class="texte-ar-ligne" lang="ar" dir="rtl"><b>املئي الخانات</b> أدناه: الاسم، الهاتف، العنوان</div>
+          </div>
+        </div>
+        <div class="etape">
+          <span class="etape-numero">2</span>
+          <div class="etape-texte">
+            <div>En bas de la page, appuyez sur le bouton vert <b class="etape-vert">« Confirmer la commande »</b>.</div>
+            <div class="texte-ar-ligne" lang="ar" dir="rtl">في أسفل الصفحة، اضغطي على الزر الأخضر <b class="etape-vert">« تأكيد الطلب »</b></div>
+          </div>
+        </div>
+        <div class="etape">
+          <span class="etape-numero">3</span>
+          <div class="etape-texte">
+            <div><b>Nous vous appelons</b> pour confirmer. Vous payez en espèces à la réception du colis.</div>
+            <div class="texte-ar-ligne" lang="ar" dir="rtl"><b>سنتصل بك</b> لتأكيد الطلب، والدفع نقداً عند الاستلام</div>
+          </div>
+        </div>
       </div>
 
       <div id="bandeau-erreur-commande"></div>
