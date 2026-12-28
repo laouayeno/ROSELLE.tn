@@ -1433,6 +1433,38 @@
     font-size: 0.85rem; opacity: 0; transition: all 0.3s ease; z-index: 100; pointer-events: none;
   }
   .toast-panier.visible { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ============================================================
+     V16.1 : BARRE D'ACHAT collée en bas de l'écran (téléphone)
+     ------------------------------------------------------------
+     Fiche article seulement : prix, livraison et bouton « Acheter »
+     toujours visibles. À partir de 780 px la fiche est sur 2 colonnes
+     (prix et bouton déjà à l'écran) : pas de barre.
+     Sous le menu (90) et la fenêtre d'ajout au panier (200).
+     ============================================================ */
+  .barre-achat { display: none; }
+  @media (max-width: 779px) {
+    .barre-achat:not([hidden]) {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+      display: flex; align-items: center; gap: 12px;
+      padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+      background: var(--blanc); border-top: 1px solid var(--rose-clair);
+      box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.1);
+    }
+    /* La place de la barre est gardée sous le pied de page et sous le petit message */
+    body.avec-barre-achat { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+    body.avec-barre-achat .toast-panier { bottom: calc(100px + env(safe-area-inset-bottom)); }
+  }
+  .barre-achat-infos { flex: 0 1 auto; min-width: 0; max-width: 48%; line-height: 1.3; }
+  .barre-achat-choix, .barre-achat-livraison { font-size: 0.75rem; color: var(--texte-doux); white-space: nowrap; }
+  .barre-achat-choix { overflow: hidden; text-overflow: ellipsis; }
+  .barre-achat-prix { font-size: 1.15rem; font-weight: 600; white-space: nowrap; }
+  .barre-achat .bouton-ajouter { flex: 1 1 0; width: auto; min-width: 0; min-height: 48px; margin: 0; padding: 8px 10px; line-height: 1.3; }
+  .barre-achat .bouton-ajouter [lang="ar"] { white-space: nowrap; } /* l'arabe reste entier sur sa ligne */
+  /* Les tailles clignotent 2 fois quand la barre y amène la cliente */
+  @keyframes appel-choix { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 4px rgba(21, 128, 61, 0.35); } }
+  .appel-choix .bouton-taille:not(:disabled), .appel-choix .tuile-formule, .appel-choix .unite-pack:not(.verrouillee) { animation: appel-choix 0.7s ease 2; }
+  @media (prefers-reduced-motion: reduce) { .appel-choix * { animation: none !important; } }
   /* ============================================================
      V7.0 : PETITES ANIMATIONS (choix d'Oussama : les 4 idées)
      ------------------------------------------------------------
@@ -1634,6 +1666,8 @@
 })();
 </script>
 
+<!-- V16.1 : barre d'achat du téléphone (remplie par actualiserBarreAchat) -->
+<div class="barre-achat" id="barre-achat" hidden></div>
 <footer>
   <!-- Même logo dessiné qu'en haut de page -->
   <img src="logo-nom.png" width="750" height="358" alt="Elle روز" id="signature-pied" class="signature-logo">
@@ -1642,7 +1676,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.0</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.1</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -2021,6 +2055,11 @@ const pixelFacebook = (() => {
 // "etat", qui relit le panier dès sa création : déclarée après, la lecture
 // échouait en silence et le panier repartait vide à chaque rechargement.
 const CLE_PANIER = 'roselle_panier';
+
+// V16.1 : barre d'achat du téléphone (voir actualiserBarreAchat). Déclarée ici car la
+// navigation la remet à zéro dès l'ouverture du site. Vrai = la cliente a déjà
+// appuyé sur « Acheter » sans avoir tout choisi.
+let barreAchatTouchee = false;
 
 const etat = {
   bandeOuverte: null,          // ordinateur : bande ouverte sous la barre (collections / contact)
@@ -2675,6 +2714,7 @@ function rafraichirApresDonnees() {
     mettreAJourEnteteEtPied();
     mettreAJourNavigation();
     mettreAJourCompteurPanier();
+    actualiserBarreAchat(); // V16.1 : prix ou frais de livraison changés dans le Stock
     return;
   }
   rendre();
@@ -2737,6 +2777,7 @@ function appliquerNavigation(vue, parametres) {
   if (vue !== 'commande') etat.achatDirect = null;
   if (vue === 'produit') {
     etat.produitCourant = { couleurChoisie: null, tailleChoisie: null, quantiteChoisie: 1, formuleChoisie: null, selectionsPack: [] };
+    barreAchatTouchee = false;     // V16.1 : la barre repart sur « Acheter »
     etat.repliablesOuverts = {};   // V10.3 : nouvel article -> blocs Description / Guide fermés
   }
   basculerMenuMobile(false);
@@ -3574,6 +3615,7 @@ const animations = (() => {
    français est affiché. */
 const TEXTES_ARABE = {
   'Acheter maintenant': 'اشتري الآن',
+  'Acheter': 'اشتري الآن',
   'Ajouter au panier': 'أضف إلى السلة',
   'Choisir une couleur': 'اختاري اللون',
   'Choisir une taille': 'اختاري المقاس',
@@ -3692,6 +3734,11 @@ function afficherToast(message) {
    RENDU PRINCIPAL — bascule selon la vue active
    ============================================================ */
 function rendre() {
+  rendrePage();
+  actualiserBarreAchat(); // V16.1 : affichée sur la fiche article, cachée partout ailleurs
+}
+
+function rendrePage() {
   document.getElementById('annee-courante').textContent = new Date().getFullYear();
   mettreAJourEnteteEtPied();
   mettreAJourNavigation();
@@ -5064,6 +5111,7 @@ function changerQuantite(delta) {
   nouvelle = Math.max(1, Math.min(nouvelle, max || 1));
   etat.produitCourant.quantiteChoisie = nouvelle;
   document.getElementById('quantite-choisie').textContent = nouvelle;
+  actualiserBarreAchat(); // V16.1
 }
 
 function varianteChoisie(produit) {
@@ -5073,7 +5121,97 @@ function varianteChoisie(produit) {
   );
 }
 
+/* ============================================================
+   V16.1 : BARRE D'ACHAT DU TÉLÉPHONE
+   ------------------------------------------------------------
+   Collée en bas de l'écran sur la fiche article : nom ou choix
+   (couleur · taille), prix, livraison et bouton « Acheter ».
+   - Choix complet : même action que « Acheter maintenant ».
+   - Sinon : la page descend jusqu'à ce qu'il reste à choisir, et le
+     bouton dit quoi faire (« Choisir une taille »).
+   La barre ne décide rien elle-même : elle suit l'état des deux
+   boutons de la fiche, qui gardent les règles de stock et de pack.
+   ============================================================ */
+function actualiserBarreAchat() {
+  const barre = document.getElementById('barre-achat');
+  if (!barre) return;
+  const boutonAchat = document.getElementById('bouton-acheter-maintenant');
+  const produit = etat.vueActuelle === 'produit' && boutonAchat ? trouverProduit(etat.parametresVue.produitId) : null;
+  const visible = !!produit && stockTotalDisponible(produit) > 0;
+  barre.hidden = !visible;
+  document.body.classList.toggle('avec-barre-achat', visible);
+  if (!visible) { barre.innerHTML = ''; return; }
+
+  const { couleurChoisie, tailleChoisie, quantiteChoisie, formuleChoisie } = etat.produitCourant;
+  const palier = formuleChoisie && formuleChoisie !== 'unitaire' ? produit.promoPaliers[formuleChoisie] : null;
+  const quantite = Number(quantiteChoisie) || 1;
+  const prix = palier ? Number(palier.prixTotal) : prixUnitaireEffectif(produit).actuel * quantite;
+
+  // 1re ligne : le nom de l'article, puis ses choix
+  let choix = produit.name;
+  if (palier) choix = `${palier.qte} articles`;
+  else if (tailleChoisie) choix = [couleurChoisie, tailleChoisie].filter(Boolean).join(' · ') + (quantite > 1 ? ` · ×${quantite}` : '');
+
+  const frais = fraisLivraison();
+  const livraison = frais === 0 ? 'Livraison gratuite' : `+ livraison ${String(frais).replace('.', ',')} DT`;
+
+  // Texte du bouton : « Acheter », ou ce qu'il reste à choisir si elle a déjà appuyé
+  const boutonPanier = document.getElementById('bouton-ajouter');
+  const texte = boutonAchat.disabled && barreAchatTouchee ? boutonPanier.innerHTML : bilingue('Acheter');
+
+  barre.innerHTML = `
+    <div class="barre-achat-infos">
+      <div class="barre-achat-choix">${echapper(choix)}</div>
+      <div class="barre-achat-prix">${prixFormat(prix)}</div>
+      <div class="barre-achat-livraison">${echapper(livraison)}</div>
+    </div>
+    <button type="button" class="bouton-ajouter" onclick="toucherBarreAchat()">${texte}</button>`;
+}
+
+function toucherBarreAchat() {
+  const boutonAchat = document.getElementById('bouton-acheter-maintenant');
+  if (!boutonAchat) return;
+  if (!boutonAchat.disabled) {
+    acheterMaintenant(etat.parametresVue.produitId);
+    return;
+  }
+  barreAchatTouchee = true;
+  actualiserBarreAchat();
+  montrerChoixRestant();
+}
+window.toucherBarreAchat = toucherBarreAchat;
+
+// Descend jusqu'à ce qu'il reste à choisir : la formule, les articles du
+// pack, ou la couleur et la taille (les deux à l'écran si elles tiennent).
+function montrerChoixRestant() {
+  const formules = document.getElementById('tuiles-formule');
+  const formule = etat.produitCourant.formuleChoisie;
+  let debut, fin;
+  if (formules && !formule) {
+    debut = fin = formules.closest('.bloc-choix');
+  } else if (formules && formule !== 'unitaire') {
+    debut = fin = document.getElementById('unites-pack');
+  } else {
+    debut = document.getElementById('options-couleur').closest('.bloc-choix');
+    fin = document.getElementById('options-taille').closest('.bloc-choix');
+  }
+  const entete = document.querySelector('header').getBoundingClientRect().bottom;
+  const place = document.getElementById('barre-achat').getBoundingClientRect().top - entete - 24;
+  if (fin.getBoundingClientRect().bottom - debut.getBoundingClientRect().top > place) debut = fin;
+  const doux = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  window.scrollTo({ top: window.scrollY + debut.getBoundingClientRect().top - entete - 12, behavior: doux ? 'smooth' : 'instant' });
+  fin.classList.remove('appel-choix');
+  void fin.offsetWidth; // relance le clignotement si elle appuie une 2e fois
+  fin.classList.add('appel-choix');
+}
+
+// Met à jour les deux boutons de la fiche, puis la barre du téléphone (V16.1)
 function actualiserBoutonAjouter(produitId) {
+  actualiserBoutonsFiche(produitId);
+  actualiserBarreAchat();
+}
+
+function actualiserBoutonsFiche(produitId) {
   const produit = trouverProduit(produitId);
   const variante = varianteChoisie(produit);
   const bouton = document.getElementById('bouton-ajouter');
@@ -5253,6 +5391,7 @@ function choisirFormule(cle, qte) {
     bouton.disabled = true;
     bouton.innerHTML = bilingue('Choisir une couleur');
     if (boutonAchat) boutonAchat.disabled = true;
+    actualiserBarreAchat(); // V16.1
     return;
   }
 
@@ -5287,6 +5426,7 @@ function choisirFormule(cle, qte) {
   bouton.disabled = true;
   if (boutonAchat) boutonAchat.disabled = true;
   bouton.innerHTML = bilingue('Choisir chaque article du pack');
+  actualiserBarreAchat(); // V16.1
 }
 
 function choisirCouleurPack(index, couleur) {
@@ -5369,6 +5509,7 @@ function actualiserBoutonPack() {
   bouton.disabled = !complet;
   bouton.innerHTML = bilingue(complet ? 'Ajouter le pack au panier' : 'Choisir chaque article du pack');
   if (boutonAchat) boutonAchat.disabled = !complet;
+  actualiserBarreAchat(); // V16.1
 }
 
 // Place les articles du pack choisi dans la liste "lignes" (panier ou
