@@ -893,6 +893,16 @@
   .petales-decor.hors-ecran .petale-chute,
   .petales-decor.hors-ecran .petale-chute span { animation: none; }
 
+  /* V16.3 : flocons des fêtes à la place des fleurs (voir floconHTML). Mêmes places et mêmes
+     mouvements que les fleurs. Bleu glacé sur fond clair, blanc sur fond foncé.
+     Pas d'ombre portée : plus léger à dessiner que les fleurs. */
+  .petales-decor.flocons { color: #7F9DBD; }
+  .fond-fonce .petales-decor.flocons { color: #FFFFFF; }
+  .petales-decor.flocons .petale { width: var(--taille); height: var(--taille); opacity: 0.95; }
+  .petales-decor.flocons .petale-chute, .petales-decor.flocons .petale-chute span { width: 18px; }
+  .petales-decor.flocons .petale-chute span { height: 18px; opacity: 0.9; }
+  .petales-decor.flocons svg { display: block; filter: none; }
+
   /* ===== Barre de filtre/tri du catalogue ===== */
   .barre-filtre {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
@@ -1685,7 +1695,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.2</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.3</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -4537,6 +4547,28 @@ function changerDisponibiliteCatalogue(coche) {
   rendre();
 }
 
+/* V16.3 : thème nouvelle année (choix d'Oussama) : des flocons remplacent les fleurs.
+   Retour automatique des fleurs après le 10 janvier 2027 (heure de Tunis, UTC+1) :
+   rien à faire, il suffit que la cliente ouvre ou recharge le site.
+   Pour les enlever plus tôt : mettre une date passée dans FIN_FLOCONS. */
+const FIN_FLOCONS = Date.UTC(2027, 0, 10, 23, 0, 0);   // = 11 janvier 2027, 00h00 à Tunis
+function floconsActifs() { return Date.now() < FIN_FLOCONS; }
+
+// Trois dessins de flocon : une branche, répétée 6 fois autour du centre.
+const BRANCHES_FLOCON = [
+  'M12 12V1.5M12 5l-2.6-2.4M12 5l2.6-2.4M12 8.4l-2.9-2.6M12 8.4l2.9-2.6',
+  'M12 12V2M12 4.6l-1.8-1.8M12 4.6l1.8-1.8M12 7.4l-3.4-1.6M12 7.4l3.4-1.6M10.2 9l1.8-1.6 1.8 1.6',
+  'M12 12V2.5M12 6l-3-3M12 6l3-3'
+];
+const TAILLES_FLOCON = [34, 22, 28, 18];   // en pixels, à tour de rôle
+function floconHTML(numero) {
+  const branche = BRANCHES_FLOCON[numero % BRANCHES_FLOCON.length];
+  return `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round">
+      ${[0, 60, 120, 180, 240, 300].map(a => `<path d="${branche}" transform="rotate(${a} 12 12)"/>`).join('')}
+    </svg>`;
+}
+
 // Génère quelques pétales décoratifs flottants (purement visuel, aucune
 // interaction), dispersés à des positions/délais variés pour un effet naturel.
 function petalesDecorHTML() {
@@ -4601,16 +4633,18 @@ function petalesDecorHTML() {
       <path d="M12 22 C5 18 4 8 8.4 3 Q10.5 2 12 4.5 Q13.5 2 15.6 3 C20 8 19 18 12 22Z" fill="url(#degrade-petale-seul)"/>
       <path d="M12 20 L12 6" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="0.4"/>
     </svg>`;
+  // V16.3 : pendant les fêtes, mêmes places et mêmes mouvements, mais avec des flocons
+  const flocons = floconsActifs();
   return `
-    <div class="petales-decor">
-      ${positions.map(p => `
-        <span class="petale" style="top:${p.top}; left:${p.left}; animation-delay:${p.delay}; animation-duration:${p.duree};">
-          ${svgPetale}
+    <div class="petales-decor${flocons ? ' flocons' : ''}">
+      ${positions.map((p, i) => `
+        <span class="petale" style="top:${p.top}; left:${p.left}; animation-delay:${p.delay}; animation-duration:${p.duree};${flocons ? ` --taille:${TAILLES_FLOCON[i % TAILLES_FLOCON.length]}px;` : ''}">
+          ${flocons ? floconHTML(i) : svgPetale}
         </span>
       `).join('')}
-      ${chutes.map(c => `
+      ${chutes.map((c, i) => `
         <span class="petale-chute" style="left:${c.left}; animation-delay:${c.delay}; animation-duration:${c.duree};">
-          <span style="animation-delay:${c.delay}; animation-duration:${c.balance};">${svgPetaleSeul}</span>
+          <span style="animation-delay:${c.delay}; animation-duration:${c.balance};">${flocons ? floconHTML(i + 1) : svgPetaleSeul}</span>
         </span>
       `).join('')}
     </div>
