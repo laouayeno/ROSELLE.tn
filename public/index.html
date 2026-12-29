@@ -884,6 +884,15 @@
     100% { transform: translateX(14px) rotate(160deg); }
   }
 
+  /* V16.2 : pétales hors de l'écran = arrêtés et invisibles (voir petalesHorsEcran).
+     Ils continuaient à bouger partout dans la page et alourdissaient le défilement.
+     visibility et non display : les couleurs du dessin (degrade-petale) sont
+     partagées entre les blocs et doivent rester disponibles. */
+  .petales-decor.hors-ecran { visibility: hidden; }
+  .petales-decor.hors-ecran .petale,
+  .petales-decor.hors-ecran .petale-chute,
+  .petales-decor.hors-ecran .petale-chute span { animation: none; }
+
   /* ===== Barre de filtre/tri du catalogue ===== */
   .barre-filtre {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
@@ -1676,7 +1685,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.1</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.2</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -3795,6 +3804,8 @@ function rendrePage() {
 
   // V7.0 : apparition douce des nouvelles cartes (voir animations.cartes)
   animations.cartes();
+  // V16.2 : seuls les pétales visibles à l'écran bougent
+  petalesHorsEcran();
   // V11.0 : 2e photos des cartes téléchargées à l'avance (voir prechargerPhotos2)
   if (window.prechargerPhotos2) window.prechargerPhotos2();
 
@@ -4604,6 +4615,24 @@ function petalesDecorHTML() {
       `).join('')}
     </div>
   `;
+}
+
+// V16.2 : arrête les pétales des blocs qui ne sont pas à l'écran (défilement plus
+// fluide). Ils repartent 200 px avant que le bloc arrive : aucune différence à l'œil.
+// Bloc par bloc et pas pétale par pétale : essayé, un pétale qui tombe s'arrêtait
+// puis repartait du début, et le défilement devenait plus lourd.
+// Appelée après chaque affichage de page, car les blocs sont alors recréés.
+// Navigateur trop ancien : les pétales bougent partout, comme avant.
+let observateurPetales = null;
+function petalesHorsEcran() {
+  if (!('IntersectionObserver' in window)) return;
+  if (observateurPetales) observateurPetales.disconnect();   // oublie les anciens blocs
+  observateurPetales = new IntersectionObserver((entrees) => {
+    entrees.forEach(entree => {
+      entree.target.classList.toggle('hors-ecran', !entree.isIntersecting);
+    });
+  }, { rootMargin: '200px 0px' });
+  document.querySelectorAll('.petales-decor').forEach(decor => observateurPetales.observe(decor));
 }
 
 // V5.6 : forme du cadre photo des cartes. Accueil = arche haute et étroite
