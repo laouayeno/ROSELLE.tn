@@ -3948,78 +3948,72 @@ function heroAccueil() {
   return { html, signature };
 }
 
-/* V16.3 : pendant les fêtes (voir FIN_FLOCONS), la branche à feuilles du demi-cercle est
-   remplacée par une seule écharpe tricotée qui ondule le long du bord, comme un serpent :
-   franges à gauche, tête de bonhomme de neige avec un bonnet à droite (idée d'Oussama).
-   Tout est dessiné en SVG : aucune image à télécharger, aucune animation.
-   CX, CY, R : cercle du demi-cercle ; phi0 : angle du bord sous la barre du haut. */
-function echarpeHiverSVG(CX, CY, R, phi0, ENCRE, CREME) {
-  const BORDEAUX = '#8E2F45', OMBRE = '#2A0A14';
-  const DEBUT = 1.06, FIN = -0.80;                     // angles : gauche -> droite
-  const point = (phi, r) => [CX - r * Math.sin(phi), CY + r * Math.cos(phi)];
-  const rayon = phi => R + 1 + 7.5 * Math.sin((DEBUT - phi) * 17);   // ondulation
+/* V16.3 : pendant les fêtes (voir FIN_FLOCONS), un petit bonhomme de neige avec bonnet et
+   écharpe est posé sur la branche à feuilles du demi-cercle, à droite (choix d'Oussama).
+   Dessiné en SVG, avec les mêmes traits fins que les feuilles : aucune image, aucune animation.
+   CX, CY, R : cercle du demi-cercle. */
+function bonhommeHiverSVG(CX, CY, R, ENCRE, CREME) {
+  const ROUGE = '#BE3148', ORANGE = '#EE8A3C', ROSE = '#F2A3AE', NEIGE = '#FFFFFF';
+  const ecrire = q => q.map(v => v.toFixed(1)).join(' ');
 
-  // 1. Trajet : le bout gauche qui dépasse, puis le bord du demi-cercle
-  const trajet = [];
-  const [xDebut, yDebut] = point(DEBUT, rayon(DEBUT));
-  for (let k = 0; k < 20; k++) {
-    const u = k / 20;
-    trajet.push([-34 + (xDebut + 34) * u, yDebut + 34 - 34 * u + 9 * Math.sin(u * Math.PI) * (1 - u)]);
-  }
-  for (let k = 0; k <= 160; k++) {
-    const phi = DEBUT + (FIN - DEBUT) * k / 160;
-    trajet.push(point(phi, rayon(phi)));
-  }
-
-  // 2. L'écharpe : le même trajet tracé plusieurs fois (contour, laine, rayures, mailles).
-  //    ecart : décalage sur le côté, pour les rangs de mailles.
-  const trace = (ecart, couleur, epaisseur, plus) => {
-    const points = trajet.map(([x, y], i) => {
-      const avant = trajet[Math.max(0, i - 1)], apres = trajet[Math.min(trajet.length - 1, i + 1)];
-      const dx = apres[0] - avant[0], dy = apres[1] - avant[1], long = Math.hypot(dx, dy);
-      return `${(x - dy / long * ecart).toFixed(1)},${(y + dx / long * ecart).toFixed(1)}`;
-    }).join(' ');
-    return `<polyline points="${points}" fill="none" stroke="${couleur}" stroke-width="${epaisseur}" stroke-linejoin="round" ${plus || ''}/>`;
+  // Un pan d'écharpe : une bande qui suit une courbe [départ, 2 points de contrôle, arrivée],
+  // un peu plus large en bas, avec des rayures crème et des franges au bout.
+  const pan = (courbe, largeurHaut, largeurBas) => {
+    const point = t => [0, 1].map(c => (1 - t) ** 3 * courbe[0][c] + 3 * (1 - t) ** 2 * t * courbe[1][c]
+      + 3 * (1 - t) * t * t * courbe[2][c] + t ** 3 * courbe[3][c]);
+    // Point du bord de la bande : cote va de -1 (un bord) à 1 (l'autre bord)
+    const bord = (t, cote) => {
+      const a = point(Math.max(0, t - 0.01)), b = point(Math.min(1, t + 0.01)), m = point(t);
+      const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy);
+      const demi = (largeurHaut + (largeurBas - largeurHaut) * t) / 2 * cote;
+      return [m[0] - dy / long * demi, m[1] + dx / long * demi];
+    };
+    const bande = (t1, t2) => {
+      const gauche = [], droite = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = t1 + (t2 - t1) * k / 12;
+        gauche.push(ecrire(bord(t, 1)));
+        droite.unshift(ecrire(bord(t, -1)));
+      }
+      return `M${gauche.join('L')}L${droite.join('L')}Z`;
+    };
+    const [ax, ay] = point(0.97), [bx, by] = point(1), long = Math.hypot(bx - ax, by - ay);
+    const franges = [-0.85, -0.42, 0, 0.42, 0.85].map(o =>
+      `M${ecrire(bord(1, o))}l${ecrire([(bx - ax) / long * 5.5 + o * 0.8, (by - ay) / long * 5.5])}`).join('');
+    // Contour crème dessous : l'écharpe reste visible sur les fonds bordeaux et vert foncé
+    return `<path d="${franges}" stroke="${CREME}" stroke-width="3.2"/><path d="${bande(0, 1)}" stroke="${CREME}" stroke-width="3"/>
+      <path d="${franges}" stroke="${ROUGE}" stroke-width="1.3"/>
+      <path d="${bande(0, 1)}" fill="${ROUGE}"/>
+      <path d="${bande(0.62, 0.70)}${bande(0.78, 0.86)}" fill="${CREME}" stroke="none"/>
+      <path d="${bande(0, 1)}" stroke-width="1.1"/>`;
   };
-  const echarpe = trace(0, CREME, 24) + trace(0, ENCRE, 21) + trace(0, BORDEAUX, 18.4)
-    + trace(0, CREME, 18.4, 'stroke-dasharray="6 4.5 6 40" stroke-dashoffset="-9"')
-    + [-5.6, 0, 5.6].map(e => trace(e, OMBRE, 4, 'stroke-dasharray="1 2.9" opacity="0.22"')).join('');
 
-  // 3. Les franges, au bout gauche
-  const [ax, ay] = trajet[0], [bx, by] = trajet[2];
-  const angle = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
-  const brins = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((y, i) => `M1 ${y}q-6 ${i % 2 ? 1.5 : -1.5} -12 ${(y * 0.15).toFixed(2)}`).join('');
-  const franges = `<g transform="translate(${ax.toFixed(1)} ${ay.toFixed(1)}) rotate(${angle.toFixed(1)})" fill="none" stroke-linecap="round">
-      <path d="${brins}" stroke="${CREME}" stroke-width="4.4"/><path d="${brins}" stroke="${BORDEAUX}" stroke-width="2.4"/>
-    </g>`;
-
-  // 4. La tête de bonhomme de neige (yeux, carotte, sourire, joues) et son bonnet, au bout droit
-  const [tx, ty] = trajet[trajet.length - 1];
-  const tete = `<g transform="translate(${(tx + 6).toFixed(1)} ${(ty - 3).toFixed(1)}) rotate(9) scale(1.22)" stroke="${ENCRE}" stroke-width="1.3">
-      <circle r="20" fill="url(#neige-tete)"/>
-      <g stroke="none"><circle cx="-7" cy="-2.5" r="2.3" fill="${ENCRE}"/><circle cx="7" cy="-2.5" r="2.3" fill="${ENCRE}"/>
-        <circle cx="-6.3" cy="-3.3" r="0.7" fill="#FFFFFF"/><circle cx="7.7" cy="-3.3" r="0.7" fill="#FFFFFF"/>
-        <circle cx="-11.5" cy="4" r="2.8" fill="#F0A9B4" opacity="0.75"/><circle cx="13" cy="0" r="2.3" fill="#F0A9B4" opacity="0.6"/></g>
-      <path d="M-1.5 1.5L13 5L-1.5 6Z" fill="#E8833A" stroke-width="0.9" stroke-linejoin="round"/>
-      <path d="M-7 8.5Q-1 13 6 9.5" fill="none" stroke-linecap="round"/>
-      <g transform="translate(0 -11) rotate(-7)">
-        <path d="M-17 -5C-18 -27 -8 -34 0 -34C8 -34 18 -27 17 -5Z" fill="${BORDEAUX}"/>
-        <path d="M-17 -14C-6 -11 6 -11 17 -14L17 -9C6 -6 -6 -6 -17 -9Z" fill="${CREME}" stroke="none"/>
-        <path d="M-9 -31C-12 -24 -12 -14 -11 -6M0 -34V-6M9 -31C12 -24 12 -14 11 -6" fill="none" stroke-width="0.7" opacity="0.45"/>
-        <rect x="-20" y="-8" width="40" height="11" rx="5.5" fill="${CREME}"/>
-        <path d="M-13 -7V2M-7 -7.5V2.5M0 -8V3M7 -7.5V2.5M13 -7V2" stroke-width="0.7" opacity="0.45"/>
-        <circle cx="0" cy="-39" r="7.5" fill="${CREME}"/>
-        <path d="M-4 -41l2 2M0 -44v3M4 -41l-2 2M-3 -36l2 -1.5M3 -36l-2 -1.5" stroke-width="0.7" opacity="0.5"/>
+  // Place sur la branche
+  const phi = -0.62, x = CX - (R + 1) * Math.sin(phi), y = CY + (R + 1) * Math.cos(phi);
+  const HAUT_BONNET = 'M-10.5 -4C-11 -17 -5 -22 0 -22C5 -22 11 -17 10.5 -4Z';
+  const TOUR_DE_COU = 'M-8 -6C-3 -9 5 -9 9 -5C11 -1 10 5 6 7C1 9 -5 8 -8 5C-10 2 -10 -3 -8 -6Z';
+  return `
+    <g fill="none" stroke="${ENCRE}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(${ecrire([x - 1, y + 17])}) rotate(-8)">
+        ${pan([[1, 0], [-3, 12], [-13, 20], [-11, 36]], 8, 11)}
+        ${pan([[0, 0], [6, 14], [4, 26], [11, 44]], 8, 11.5)}
+        <path d="${TOUR_DE_COU}" stroke="${CREME}" stroke-width="3"/>
+        <path d="${TOUR_DE_COU}" fill="${ROUGE}"/>
+        <path d="M-6 -4C-2 -1 -1 3 -2 7M-1 -7C3 -3 4 2 3 7" stroke-width="0.6"/>
+      </g>
+      <g transform="translate(${ecrire([x, y])}) rotate(8)">
+        <path d="${HAUT_BONNET}" stroke="${CREME}" stroke-width="3"/>
+        <circle cy="6" r="12" fill="${NEIGE}"/>
+        <g stroke="none"><circle cx="-7.3" cy="9" r="2" fill="${ROSE}"/><circle cx="7.6" cy="9" r="1.8" fill="${ROSE}"/>
+          <circle cx="-4" cy="5" r="1.2" fill="${ENCRE}"/><circle cx="4" cy="5" r="1.2" fill="${ENCRE}"/></g>
+        <path d="M-0.5 7.5L6 9L-0.5 10Z" fill="${ORANGE}" stroke-width="0.7"/>
+        <path d="M-4 11.5Q-1 14 3 12.8" stroke-width="0.8"/>
+        <path d="${HAUT_BONNET}" fill="${ROUGE}"/>
+        <path d="M-5 -20C-6.5 -15 -6.5 -9 -6 -5M0 -21.5V-5M5 -20C6.5 -15 6.5 -9 6 -5" stroke-width="0.5" opacity="0.6"/>
+        <rect x="-12.5" y="-6.5" width="25" height="6.5" rx="3.2" fill="${CREME}"/>
+        <circle cy="-25" r="4.2" fill="${CREME}"/>
       </g>
     </g>`;
-
-  // 5. Fin trait noir sur le bord, là où l'écharpe ne passe pas (sous la barre du haut)
-  const bord = (a, b) => {
-    const [x1, y1] = point(a, R), [x2, y2] = point(b, R);
-    return `<path d="M${x1.toFixed(1)} ${y1.toFixed(1)}A${R.toFixed(1)} ${R.toFixed(1)} 0 0 0 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke="${ENCRE}" stroke-width="1.4"/>`;
-  };
-  return `<defs><radialGradient id="neige-tete" cx="0.36" cy="0.32" r="0.8"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.6" stop-color="#F4F8FC"/><stop offset="1" stop-color="#C3D2E3"/></radialGradient></defs>
-        ${bord(phi0, DEBUT)}${bord(FIN, -phi0)}${franges}${echarpe}${tete}`;
 }
 
 // Demi-cercle crème de l'accueil, bordé d'une branche à feuilles, avec le
@@ -4085,7 +4079,9 @@ function domeAccueilHTML(nom) {
     <div class="dome-accueil">
       <svg viewBox="0 0 400 165" aria-hidden="true">
         <path d="M0 0 A${R.toFixed(1)} ${R.toFixed(1)} 0 0 0 400 0 Z" fill="${CREME}"/>
-        ${floconsActifs() ? echarpeHiverSVG(CX, CY, R, phi0, ENCRE, CREME) : branche + feuilles.join('')}
+        ${branche}
+        ${feuilles.join('')}
+        ${floconsActifs() ? bonhommeHiverSVG(CX, CY, R, ENCRE, CREME) : ''}
       </svg>
       <img src="logo-nom.png" width="750" height="358" alt="${echapper(nom)}" onclick="naviguerVers('accueil')">
     </div>`;
@@ -4620,9 +4616,9 @@ function changerDisponibiliteCatalogue(coche) {
   rendre();
 }
 
-/* V16.3 : thème nouvelle année (choix d'Oussama) : des flocons remplacent les fleurs, et une
-   écharpe avec un bonhomme de neige remplace les feuilles du demi-cercle (echarpeHiverSVG).
-   Retour automatique des fleurs et des feuilles après le 10 janvier 2027 (heure de Tunis, UTC+1) :
+/* V16.3 : thème nouvelle année (choix d'Oussama) : des flocons remplacent les fleurs, et un
+   petit bonhomme de neige est posé sur les feuilles du demi-cercle (bonhommeHiverSVG).
+   Tout redevient automatiquement comme avant après le 10 janvier 2027 (heure de Tunis, UTC+1) :
    rien à faire, il suffit que la cliente ouvre ou recharge le site.
    Pour les enlever plus tôt : mettre une date passée dans FIN_FLOCONS. */
 const FIN_FLOCONS = Date.UTC(2027, 0, 10, 23, 0, 0);   // = 11 janvier 2027, 00h00 à Tunis
