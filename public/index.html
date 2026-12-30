@@ -893,6 +893,16 @@
   .petales-decor.hors-ecran .petale-chute,
   .petales-decor.hors-ecran .petale-chute span { animation: none; }
 
+  /* V16.3 : flocons des fêtes à la place des fleurs (voir floconHTML). Mêmes places et mêmes
+     mouvements que les fleurs. Bleu glacé sur fond clair, blanc sur fond foncé.
+     Pas d'ombre portée : plus léger à dessiner que les fleurs. */
+  .petales-decor.flocons { color: #7F9DBD; }
+  .fond-fonce .petales-decor.flocons { color: #FFFFFF; }
+  .petales-decor.flocons .petale { width: var(--taille); height: var(--taille); opacity: 0.95; }
+  .petales-decor.flocons .petale-chute, .petales-decor.flocons .petale-chute span { width: 18px; }
+  .petales-decor.flocons .petale-chute span { height: 18px; opacity: 0.9; }
+  .petales-decor.flocons svg { display: block; filter: none; }
+
   /* ===== Barre de filtre/tri du catalogue ===== */
   .barre-filtre {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
@@ -1685,7 +1695,7 @@
     <a href="#" onclick="naviguerVers('apropos'); return false;">Contact</a>
   </div>
   <div>&copy; <span id="annee-courante"></span> <span id="marque-copyright">Elle روز</span> — Féminité, Élégance, Confiance</div>
-  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.2</div>
+  <div style="font-size:0.65rem; opacity:0.35; margin-top:6px;">V16.3</div>
 </footer>
 
 <div class="toast-panier" id="toast-panier"></div>
@@ -3938,6 +3948,74 @@ function heroAccueil() {
   return { html, signature };
 }
 
+/* V16.3 : pendant les fêtes (voir FIN_FLOCONS), un petit bonhomme de neige avec bonnet et
+   écharpe est posé sur la branche à feuilles du demi-cercle, à droite (choix d'Oussama).
+   Dessiné en SVG, avec les mêmes traits fins que les feuilles : aucune image, aucune animation.
+   CX, CY, R : cercle du demi-cercle. */
+function bonhommeHiverSVG(CX, CY, R, ENCRE, CREME) {
+  const ROUGE = '#BE3148', ORANGE = '#EE8A3C', ROSE = '#F2A3AE', NEIGE = '#FFFFFF';
+  const ecrire = q => q.map(v => v.toFixed(1)).join(' ');
+
+  // Un pan d'écharpe : une bande qui suit une courbe [départ, 2 points de contrôle, arrivée],
+  // un peu plus large en bas, avec des rayures crème et des franges au bout.
+  const pan = (courbe, largeurHaut, largeurBas) => {
+    const point = t => [0, 1].map(c => (1 - t) ** 3 * courbe[0][c] + 3 * (1 - t) ** 2 * t * courbe[1][c]
+      + 3 * (1 - t) * t * t * courbe[2][c] + t ** 3 * courbe[3][c]);
+    // Point du bord de la bande : cote va de -1 (un bord) à 1 (l'autre bord)
+    const bord = (t, cote) => {
+      const a = point(Math.max(0, t - 0.01)), b = point(Math.min(1, t + 0.01)), m = point(t);
+      const dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy);
+      const demi = (largeurHaut + (largeurBas - largeurHaut) * t) / 2 * cote;
+      return [m[0] - dy / long * demi, m[1] + dx / long * demi];
+    };
+    const bande = (t1, t2) => {
+      const gauche = [], droite = [];
+      for (let k = 0; k <= 12; k++) {
+        const t = t1 + (t2 - t1) * k / 12;
+        gauche.push(ecrire(bord(t, 1)));
+        droite.unshift(ecrire(bord(t, -1)));
+      }
+      return `M${gauche.join('L')}L${droite.join('L')}Z`;
+    };
+    const [ax, ay] = point(0.97), [bx, by] = point(1), long = Math.hypot(bx - ax, by - ay);
+    const franges = [-0.85, -0.42, 0, 0.42, 0.85].map(o =>
+      `M${ecrire(bord(1, o))}l${ecrire([(bx - ax) / long * 5.5 + o * 0.8, (by - ay) / long * 5.5])}`).join('');
+    // Contour crème dessous : l'écharpe reste visible sur les fonds bordeaux et vert foncé
+    return `<path d="${franges}" stroke="${CREME}" stroke-width="3.2"/><path d="${bande(0, 1)}" stroke="${CREME}" stroke-width="3"/>
+      <path d="${franges}" stroke="${ROUGE}" stroke-width="1.3"/>
+      <path d="${bande(0, 1)}" fill="${ROUGE}"/>
+      <path d="${bande(0.62, 0.70)}${bande(0.78, 0.86)}" fill="${CREME}" stroke="none"/>
+      <path d="${bande(0, 1)}" stroke-width="1.1"/>`;
+  };
+
+  // Place sur la branche
+  const phi = -0.62, x = CX - (R + 1) * Math.sin(phi), y = CY + (R + 1) * Math.cos(phi);
+  const HAUT_BONNET = 'M-10.5 -4C-11 -17 -5 -22 0 -22C5 -22 11 -17 10.5 -4Z';
+  const TOUR_DE_COU = 'M-8 -6C-3 -9 5 -9 9 -5C11 -1 10 5 6 7C1 9 -5 8 -8 5C-10 2 -10 -3 -8 -6Z';
+  return `
+    <g fill="none" stroke="${ENCRE}" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+      <g transform="translate(${ecrire([x - 1, y + 17])}) rotate(-8)">
+        ${pan([[1, 0], [-3, 12], [-13, 20], [-11, 36]], 8, 11)}
+        ${pan([[0, 0], [6, 14], [4, 26], [11, 44]], 8, 11.5)}
+        <path d="${TOUR_DE_COU}" stroke="${CREME}" stroke-width="3"/>
+        <path d="${TOUR_DE_COU}" fill="${ROUGE}"/>
+        <path d="M-6 -4C-2 -1 -1 3 -2 7M-1 -7C3 -3 4 2 3 7" stroke-width="0.6"/>
+      </g>
+      <g transform="translate(${ecrire([x, y])}) rotate(8)">
+        <path d="${HAUT_BONNET}" stroke="${CREME}" stroke-width="3"/>
+        <circle cy="6" r="12" fill="${NEIGE}"/>
+        <g stroke="none"><circle cx="-7.3" cy="9" r="2" fill="${ROSE}"/><circle cx="7.6" cy="9" r="1.8" fill="${ROSE}"/>
+          <circle cx="-4" cy="5" r="1.2" fill="${ENCRE}"/><circle cx="4" cy="5" r="1.2" fill="${ENCRE}"/></g>
+        <path d="M-0.5 7.5L6 9L-0.5 10Z" fill="${ORANGE}" stroke-width="0.7"/>
+        <path d="M-4 11.5Q-1 14 3 12.8" stroke-width="0.8"/>
+        <path d="${HAUT_BONNET}" fill="${ROUGE}"/>
+        <path d="M-5 -20C-6.5 -15 -6.5 -9 -6 -5M0 -21.5V-5M5 -20C6.5 -15 6.5 -9 6 -5" stroke-width="0.5" opacity="0.6"/>
+        <rect x="-12.5" y="-6.5" width="25" height="6.5" rx="3.2" fill="${CREME}"/>
+        <circle cy="-25" r="4.2" fill="${CREME}"/>
+      </g>
+    </g>`;
+}
+
 // Demi-cercle crème de l'accueil, bordé d'une branche à feuilles, avec le
 // logo dedans. Dessin calculé ici (aucune image à télécharger) :
 // - le demi-cercle est la moitié basse d'une ellipse collée à la barre du haut,
@@ -4003,6 +4081,7 @@ function domeAccueilHTML(nom) {
         <path d="M0 0 A${R.toFixed(1)} ${R.toFixed(1)} 0 0 0 400 0 Z" fill="${CREME}"/>
         ${branche}
         ${feuilles.join('')}
+        ${floconsActifs() ? bonhommeHiverSVG(CX, CY, R, ENCRE, CREME) : ''}
       </svg>
       <img src="logo-nom.png" width="750" height="358" alt="${echapper(nom)}" onclick="naviguerVers('accueil')">
     </div>`;
@@ -4537,6 +4616,29 @@ function changerDisponibiliteCatalogue(coche) {
   rendre();
 }
 
+/* V16.3 : thème nouvelle année (choix d'Oussama) : des flocons remplacent les fleurs, et un
+   petit bonhomme de neige est posé sur les feuilles du demi-cercle (bonhommeHiverSVG).
+   Tout redevient automatiquement comme avant après le 10 janvier 2027 (heure de Tunis, UTC+1) :
+   rien à faire, il suffit que la cliente ouvre ou recharge le site.
+   Pour les enlever plus tôt : mettre une date passée dans FIN_FLOCONS. */
+const FIN_FLOCONS = Date.UTC(2027, 0, 10, 23, 0, 0);   // = 11 janvier 2027, 00h00 à Tunis
+function floconsActifs() { return Date.now() < FIN_FLOCONS; }
+
+// Trois dessins de flocon : une branche, répétée 6 fois autour du centre.
+const BRANCHES_FLOCON = [
+  'M12 12V1.5M12 5l-2.6-2.4M12 5l2.6-2.4M12 8.4l-2.9-2.6M12 8.4l2.9-2.6',
+  'M12 12V2M12 4.6l-1.8-1.8M12 4.6l1.8-1.8M12 7.4l-3.4-1.6M12 7.4l3.4-1.6M10.2 9l1.8-1.6 1.8 1.6',
+  'M12 12V2.5M12 6l-3-3M12 6l3-3'
+];
+const TAILLES_FLOCON = [34, 22, 28, 18];   // en pixels, à tour de rôle
+function floconHTML(numero) {
+  const branche = BRANCHES_FLOCON[numero % BRANCHES_FLOCON.length];
+  return `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round">
+      ${[0, 60, 120, 180, 240, 300].map(a => `<path d="${branche}" transform="rotate(${a} 12 12)"/>`).join('')}
+    </svg>`;
+}
+
 // Génère quelques pétales décoratifs flottants (purement visuel, aucune
 // interaction), dispersés à des positions/délais variés pour un effet naturel.
 function petalesDecorHTML() {
@@ -4601,16 +4703,18 @@ function petalesDecorHTML() {
       <path d="M12 22 C5 18 4 8 8.4 3 Q10.5 2 12 4.5 Q13.5 2 15.6 3 C20 8 19 18 12 22Z" fill="url(#degrade-petale-seul)"/>
       <path d="M12 20 L12 6" stroke="#FFFFFF" stroke-opacity="0.35" stroke-width="0.4"/>
     </svg>`;
+  // V16.3 : pendant les fêtes, mêmes places et mêmes mouvements, mais avec des flocons
+  const flocons = floconsActifs();
   return `
-    <div class="petales-decor">
-      ${positions.map(p => `
-        <span class="petale" style="top:${p.top}; left:${p.left}; animation-delay:${p.delay}; animation-duration:${p.duree};">
-          ${svgPetale}
+    <div class="petales-decor${flocons ? ' flocons' : ''}">
+      ${positions.map((p, i) => `
+        <span class="petale" style="top:${p.top}; left:${p.left}; animation-delay:${p.delay}; animation-duration:${p.duree};${flocons ? ` --taille:${TAILLES_FLOCON[i % TAILLES_FLOCON.length]}px;` : ''}">
+          ${flocons ? floconHTML(i) : svgPetale}
         </span>
       `).join('')}
-      ${chutes.map(c => `
+      ${chutes.map((c, i) => `
         <span class="petale-chute" style="left:${c.left}; animation-delay:${c.delay}; animation-duration:${c.duree};">
-          <span style="animation-delay:${c.delay}; animation-duration:${c.balance};">${svgPetaleSeul}</span>
+          <span style="animation-delay:${c.delay}; animation-duration:${c.balance};">${flocons ? floconHTML(i + 1) : svgPetaleSeul}</span>
         </span>
       `).join('')}
     </div>
