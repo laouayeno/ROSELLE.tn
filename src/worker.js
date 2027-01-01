@@ -31,6 +31,7 @@
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { traiterWebhookMeta, equipeEnvoyer, equipeVu, equipeRendre } from './robot.js';
+import { repondreAuxCommentaires } from './commentaires.js';
 
 /* ---------- V14.9 : porte INTERNE pour le Stock (équipe qui répond) ----------
    Le Worker « rosellestock » l'appelle par une liaison de service
@@ -64,6 +65,11 @@ const DUREE_MAX_COMMANDE_MS = 20000;
 const FRAIS_PAR_DEFAUT = 8;
 
 export default {
+  // V16.4 : toutes les 5 minutes, réponse sous les nouveaux commentaires (src/commentaires.js).
+  // Éteint tant que COMMENTAIRES_AUTO n'est pas réglé dans Cloudflare.
+  async scheduled(evenement, env, ctx) {
+    await repondreAuxCommentaires(env).catch(e => console.error('Commentaires : erreur', e && e.message));
+  },
   async fetch(requete, env, ctx) {
     const url = new URL(requete.url);
     // V6.3 : photos des articles, servies depuis la mémoire de Cloudflare
