@@ -17,7 +17,8 @@
      COMMENTAIRES_AUTO = oui   = répond à tous les nouveaux commentaires.
 
    CLÉ (V16.5) : META_COMMENTAIRES_TOKEN (secret Cloudflare), clé de
-   l'utilisateur système Meta avec les droits sur les commentaires. Séparée
+   la page Roselle avec les droits sur les commentaires (clé de page sans
+   expiration, ou clé d'une personne qui gère la page). Séparée
    de META_PAGE_TOKEN (messages privés), qui n'a pas ces droits et qu'on ne
    touche pas. Sans elle, on essaie avec META_PAGE_TOKEN.
 
@@ -108,10 +109,15 @@ export async function repondreAuxCommentaires(reglages, maintenant = Date.now())
   if (refus) await env.CHATBOT_ETAT.put(CLE_ETAT, JSON.stringify(etat));
 }
 
-// V16.5 : la clé de l'utilisateur système donne le jeton de la page (jamais écrit dans les journaux)
+// V16.5 : clé de la page utilisée telle quelle ; clé d'une personne échangée contre
+// le jeton de la page (jamais écrit dans les journaux)
 async function jetonDeLaPage(reglages) {
   if (!reglages.META_COMMENTAIRES_TOKEN) return reglages.META_PAGE_TOKEN || '';
-  const r = await appel({ META_PAGE_TOKEN: reglages.META_COMMENTAIRES_TOKEN.trim() }, `/${ID_PAGE}?fields=access_token`);
+  const jeton = reglages.META_COMMENTAIRES_TOKEN.trim();
+  const qui = await appel({ META_PAGE_TOKEN: jeton }, '/me?fields=id');
+  if (!qui.ok) return '';
+  if (String(qui.d.id) === ID_PAGE) return jeton;
+  const r = await appel({ META_PAGE_TOKEN: jeton }, `/${ID_PAGE}?fields=access_token`);
   if (r.ok && !r.d.access_token) console.error('Commentaires : la clé ne donne pas accès à la page');
   return (r.ok && r.d.access_token) || '';
 }
