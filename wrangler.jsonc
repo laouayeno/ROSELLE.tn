@@ -54,6 +54,9 @@
   // Le robot reste éteint tant que ses clés secrètes ne sont pas installées.
   "kv_namespaces": [{ "binding": "CHATBOT_ETAT", "id": "4bb2249a6bcf4aab96570af95f8c8920" }],
   "ai": { "binding": "AI" },
+  // V16.4 : réponse automatique sous les commentaires Instagram / Facebook, toutes les 5 minutes
+  // (src/commentaires.js). Éteinte tant que la variable COMMENTAIRES_AUTO n'existe pas.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "services": [
     { "binding": "STOCK", "service": "rosellestock", "entrypoint": "Notifications" }
   ]

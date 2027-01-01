@@ -36,6 +36,8 @@
      proposer des champs, que le code contrôle un par un.
    ============================================================ */
 
+import { modeCommentaires } from './commentaires.js';
+
 const GRAPH = 'https://graph.facebook.com/v23.0';
 const MODELE_IA = 'claude-haiku-5-5';
 // Prix Claude Haiku 5.5 (dollars par million de jetons), pour le plafond du jour
@@ -1561,6 +1563,8 @@ async function nomCliente(env, canal, idCliente) {
    COMMENTAIRES
    ============================================================ */
 async function traiterCommentaire(canal, idCompte, changement, env, ctx, outils) {
+  // V16.4 : réponse automatique sous les commentaires allumée → rien en privé (demande d'Oussama)
+  if (modeCommentaires(env)) return;
   if (!changement || !changement.value) return;
   const v = changement.value;
   let idCommentaire, idPublication, idAuteur, texte;
