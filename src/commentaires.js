@@ -16,6 +16,11 @@
                                  contiennent le mot « testroselle » ;
      COMMENTAIRES_AUTO = oui   = répond à tous les nouveaux commentaires.
 
+   CLÉ (V16.5) : META_COMMENTAIRES_TOKEN (secret Cloudflare), clé de
+   l'utilisateur système Meta avec les droits sur les commentaires. Séparée
+   de META_PAGE_TOKEN (messages privés), qui n'a pas ces droits et qu'on ne
+   touche pas. Sans elle, on essaie avec META_PAGE_TOKEN.
+
    PRUDENCE :
    - Jamais les anciens commentaires : on part de l'heure d'allumage.
    - Une seule réponse par commentaire (mémoire KV « comauto:vu: »).
@@ -40,6 +45,8 @@ export const TEXTE_REPONSE = [
   'Choisissez votre article, remplissez le formulaire, et payez à la livraison 📦',
   'Une question ? Écrivez-nous ici, on vous répond avec plaisir 💕'
 ].join('\n');
+
+const ID_PAGE = '1386629277866486'; // page Facebook Roselle
 
 // Les pubs n'apparaissent pas dans la liste des publications de la page :
 // il faut donner leurs numéros. À compléter à chaque nouvelle pub.
@@ -72,9 +79,12 @@ export function modeCommentaires(env) {
 }
 
 /* ---------- Un passage (lancé toutes les 5 minutes) ---------- */
-export async function repondreAuxCommentaires(env, maintenant = Date.now()) {
-  const mode = modeCommentaires(env);
-  if (!mode || !env.META_PAGE_TOKEN || !env.CHATBOT_ETAT) return;
+export async function repondreAuxCommentaires(reglages, maintenant = Date.now()) {
+  const mode = modeCommentaires(reglages);
+  if (!mode || !reglages.CHATBOT_ETAT) return;
+  const jeton = await jetonDeLaPage(reglages);
+  if (!jeton) return;
+  const env = { META_PAGE_TOKEN: jeton, CHATBOT_ETAT: reglages.CHATBOT_ETAT };
 
   // Allumage, changement de mode ou long arrêt : les commentaires d'avant sont laissés tranquilles
   let etat = await env.CHATBOT_ETAT.get(CLE_ETAT, 'json');
@@ -91,10 +101,19 @@ export async function repondreAuxCommentaires(env, maintenant = Date.now()) {
   for (const canal of ['instagram', 'facebook']) {
     if (maintenant < (etat.pause[canal] || 0)) continue;
     const commentaires = canal === 'instagram' ? await lireInstagram(env, page.d) : await lireFacebook(env, page.d);
+    if (mode === 'test') console.log('Commentaires : lus', canal, commentaires.length);
     const ok = await repondre(env, canal, commentaires, etat, mode);
     if (!ok) { etat.pause[canal] = maintenant + PAUSE_REFUS_MS; refus = true; }
   }
   if (refus) await env.CHATBOT_ETAT.put(CLE_ETAT, JSON.stringify(etat));
+}
+
+// V16.5 : la clé de l'utilisateur système donne le jeton de la page (jamais écrit dans les journaux)
+async function jetonDeLaPage(reglages) {
+  if (!reglages.META_COMMENTAIRES_TOKEN) return reglages.META_PAGE_TOKEN || '';
+  const r = await appel({ META_PAGE_TOKEN: reglages.META_COMMENTAIRES_TOKEN.trim() }, `/${ID_PAGE}?fields=access_token`);
+  if (r.ok && !r.d.access_token) console.error('Commentaires : la clé ne donne pas accès à la page');
+  return (r.ok && r.d.access_token) || '';
 }
 
 /* ---------- Lecture : commentaires au même format pour les 2 réseaux ---------- */
