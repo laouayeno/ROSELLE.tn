@@ -50,8 +50,8 @@ export const TEXTE_REPONSE = [
 // V16.6 : sur Instagram, un lien dans un commentaire n'est jamais cliquable.
 // On envoie donc vers la bio (le nom du compte, lui, est cliquable).
 export const TEXTE_INSTAGRAM = TEXTE_REPONSE
-  .replace('على الموقع: https://rosellesite.com', 'على الموقع، الرابط في البيو 👉 @ros.e.lle')
-  .replace('sont sur https://rosellesite.com', 'sont sur notre site, lien en bio 👉 @ros.e.lle');
+  .replace('على الموقع: https://rosellesite.com', 'على الموقع rosellesite.com، الرابط في البيو 👉 @ros.e.lle')
+  .replace('sont sur https://rosellesite.com', 'sont sur rosellesite.com, lien en bio 👉 @ros.e.lle');
 
 const ID_PAGE = '1386629277866486'; // page Facebook Roselle
 
