@@ -47,6 +47,12 @@ export const TEXTE_REPONSE = [
   'Une question ? Écrivez-nous ici, on vous répond avec plaisir 💕'
 ].join('\n');
 
+// V16.6 : sur Instagram, un lien dans un commentaire n'est jamais cliquable.
+// On envoie donc vers la bio (le nom du compte, lui, est cliquable).
+export const TEXTE_INSTAGRAM = TEXTE_REPONSE
+  .replace('على الموقع: https://rosellesite.com', 'على الموقع rosellesite.com، الرابط في البيو 👉 @ros.e.lle')
+  .replace('sont sur https://rosellesite.com', 'sont sur rosellesite.com, lien en bio 👉 @ros.e.lle');
+
 const ID_PAGE = '1386629277866486'; // page Facebook Roselle
 
 // Les pubs n'apparaissent pas dans la liste des publications de la page :
@@ -169,7 +175,8 @@ async function repondre(env, canal, commentaires, etat, mode) {
     if (await env.CHATBOT_ETAT.get(cle)) continue;
     // Noté AVANT l'envoi : en cas de coupure, mieux vaut une réponse en moins qu'une en double
     await env.CHATBOT_ETAT.put(cle, '1', { expirationTtl: MEMOIRE_VU_S });
-    const r = await appel(env, canal === 'facebook' ? `/${c.id}/comments` : `/${c.id}/replies`, { message: TEXTE_REPONSE });
+    const r = await appel(env, canal === 'facebook' ? `/${c.id}/comments` : `/${c.id}/replies`,
+      { message: canal === 'facebook' ? TEXTE_REPONSE : TEXTE_INSTAGRAM });
     if (r.ok) { envoyees++; continue; }
     // Commentaire effacé entre-temps (code 100) : on passe au suivant, sans pause
     if (r.code === 100) continue;
